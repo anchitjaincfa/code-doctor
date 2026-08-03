@@ -8,6 +8,7 @@ export interface HttpObservationInput {
   readonly html?: string;
   readonly bodyAvailable: boolean;
   readonly observationComplete: boolean;
+  readonly truncated?: boolean;
   readonly observedAt: string;
   readonly expiresAt?: string;
   readonly requestOrigin?: string;
