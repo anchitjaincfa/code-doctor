@@ -24,7 +24,7 @@ async function expectNoDocumentOverflow(page: Page) {
 
 test("home exposes the primary release navigation", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Security evidence");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Know what the outside can see.");
   await expect(page.getByRole("navigation", { name: "Primary navigation" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Footer navigation" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
@@ -34,8 +34,9 @@ test("home exposes the primary release navigation", async ({ page }) => {
 test("illustrative tour is watermarked and has no export affordance", async ({ page }) => {
   await page.goto("/tour");
   const cards = page.locator(".tour-card");
-  expect(await cards.count()).toBeGreaterThan(0);
-  for (let index = 0; index < await cards.count(); index += 1) {
+  const cardCount = await cards.count();
+  expect(cardCount).toBeGreaterThan(0);
+  for (let index = 0; index < cardCount; index += 1) {
     await expect(cards.nth(index)).toContainText("Illustrative tour · not a live result");
   }
   await expect(page.getByRole("button", { name: /export|download|share/i })).toHaveCount(0);
@@ -70,10 +71,11 @@ test("all navigation links remain visible and reachable at 320px", async ({ page
   await expectNoDocumentOverflow(page);
 
   const navigationLinks = page.locator("header nav a, header a.header-action, footer nav a");
-  expect(await navigationLinks.count()).toBeGreaterThan(0);
+  const linkCount = await navigationLinks.count();
+  expect(linkCount).toBeGreaterThan(0);
   const internalRoutes = new Set<string>();
 
-  for (let index = 0; index < await navigationLinks.count(); index += 1) {
+  for (let index = 0; index < linkCount; index += 1) {
     const link = navigationLinks.nth(index);
     await expect(link).toBeVisible();
     const box = await link.boundingBox();
