@@ -3,25 +3,17 @@ import {
   ROUTING_POLICY_VERSION,
   TASK_CLASSES,
 } from "./catalog";
-import type {
-  CandidateAudit,
-  Capability,
-  CapabilityProfile,
-  ModelProfile,
-  RouteDecision,
-  RouteRequest,
-  TaskClass,
+import {
+  CAPABILITIES,
+  type CandidateAudit,
+  type CapabilityProfile,
+  type ModelProfile,
+  type RouteDecision,
+  type RouteRequest,
+  type TaskClass,
 } from "./types";
 
-const CAPABILITIES: readonly Capability[] = [
-  "codeReasoning",
-  "securityReasoning",
-  "longContext",
-  "toolUse",
-  "structuredOutput",
-];
-
-function estimateCostCents(
+function exactCostCents(
   model: ModelProfile,
   inputTokens: number,
   outputTokens: number,
@@ -29,13 +21,13 @@ function estimateCostCents(
   const dollars =
     (inputTokens / 1_000_000) * model.inputCostPerMillion +
     (outputTokens / 1_000_000) * model.outputCostPerMillion;
-  return Math.round(dollars * 10000) / 100;
+  return dollars * 100;
 }
 
 function floorReasons(
   actual: CapabilityProfile,
   minimum: CapabilityProfile,
-): string[] {
+): readonly string[] {
   return CAPABILITIES.filter((capability) => actual[capability] < minimum[capability]).map(
     (capability) =>
       capability + " " + actual[capability] + " is below floor " + minimum[capability],
@@ -59,7 +51,9 @@ export function routeTask(
     !Number.isFinite(request.maximumCostCents) ||
     request.maximumCostCents < 0
   ) {
-    throw new Error("Routing inputs must be finite, non-negative values.");
+    throw new Error(
+      "Token estimates must be non-negative safe integers and budget must be finite and non-negative.",
+    );
   }
 
   const candidates: CandidateAudit[] = models
@@ -67,8 +61,11 @@ export function routeTask(
       const reasons = floorReasons(model.capabilities, task.minimum);
       return {
         modelId: model.id,
+        label: model.label,
+        lane: model.lane,
+        evaluationVersion: model.evaluationVersion,
         clearsFloor: reasons.length === 0,
-        estimatedCostCents: estimateCostCents(
+        exactCostCents: exactCostCents(
           model,
           request.estimatedInputTokens,
           request.estimatedOutputTokens,
@@ -78,30 +75,31 @@ export function routeTask(
     })
     .sort(
       (a, b) =>
-        a.estimatedCostCents - b.estimatedCostCents ||
+        a.exactCostCents - b.exactCostCents ||
         a.modelId.localeCompare(b.modelId),
     );
 
-  const eligible = candidates.filter((candidate) => candidate.clearsFloor);
-  const cheapest = eligible[0];
+  const cheapest = candidates.find((candidate) => candidate.clearsFloor);
 
   if (!cheapest) {
     return {
       status: "deferred",
+      reason: "no-capable-model",
       policyVersion: ROUTING_POLICY_VERSION,
       taskClass: task,
-      estimatedCostCents: 0,
+      exactCostCents: null,
       rationale: "Deferred: no evaluated model clears the declared capability floor.",
       candidates,
     };
   }
 
-  if (cheapest.estimatedCostCents > request.maximumCostCents) {
+  if (cheapest.exactCostCents > request.maximumCostCents) {
     return {
       status: "deferred",
+      reason: "budget-exceeded",
       policyVersion: ROUTING_POLICY_VERSION,
       taskClass: task,
-      estimatedCostCents: cheapest.estimatedCostCents,
+      exactCostCents: cheapest.exactCostCents,
       rationale:
         "Deferred: the least-cost capable route exceeds the budget. The policy will not downgrade below the floor.",
       candidates,
@@ -118,7 +116,7 @@ export function routeTask(
     policyVersion: ROUTING_POLICY_VERSION,
     taskClass: task,
     selected,
-    estimatedCostCents: cheapest.estimatedCostCents,
+    exactCostCents: cheapest.exactCostCents,
     rationale:
       "Selected " +
       selected.label +
