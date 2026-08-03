@@ -27,6 +27,9 @@ function validateEvidence(run: Run, checkId: string, evidence: readonly Evidence
 
 export function claimFromObservation(run: Run, observation: DomainObservation): Claim {
   getCatalogCheck(observation.checkId);
+  if (!["EXECUTING", "COMPLETED", "INCONCLUSIVE", "FAILED"].includes(run.state)) {
+    throw new Error(`Run state ${run.state} cannot produce claims`);
+  }
   const provenanceKind = run.provenance.kind;
 
   if (observation.outcome === "CONDITION_OBSERVED") {
