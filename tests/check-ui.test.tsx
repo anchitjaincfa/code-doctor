@@ -129,6 +129,7 @@ describe("functional public response check", () => {
     fireEvent.click(screen.getByRole("button", { name: "Paste a response" }));
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.getByText(/Nothing is sent until you explicitly start a check/i)).toBeInTheDocument();
+    expect(document.getElementById("check-result")).toBeEmptyDOMElement();
   });
 
   it("parses raw paste input, preserves repeated headers, and calls only /api/analyze", async () => {
@@ -270,8 +271,28 @@ describe("functional public response check", () => {
     expect(loadingButton).toHaveFocus();
     expect(loadingButton).toHaveAttribute("aria-disabled", "true");
     expect(loadingButton).not.toBeDisabled();
+    fireEvent.click(loadingButton);
+    expect(fetch).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Analyzing the supplied response…")).toBeInTheDocument();
     expect(document.querySelector(".real-result")).not.toBeInTheDocument();
+  });
+
+  it("treats a malformed successful API payload as an error with no rendered claims", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(ok({
+      ok: true,
+      run: true,
+      catalog: true,
+      result: { bounded: true, complete: true, claims: [] },
+    })));
+    render(<CheckPage />);
+    fireEvent.change(screen.getByLabelText(/Raw HTTP status/i), {
+      target: { value: "HTTP/1.1 200 OK\n\nbody" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Analyze supplied response" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/failed without producing a result/i);
+    expect(document.querySelector(".real-result")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Coverage summary")).not.toBeInTheDocument();
   });
 
   it("refuses malformed input before fetch and renders no claims or coverage", async () => {
