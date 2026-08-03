@@ -26,7 +26,7 @@ p, li, dd { line-height: 1.65; }
 .lede { max-width: 680px; color: var(--ink-soft); font-size: clamp(1.1rem, 2vw, 1.32rem); }
 .button-row { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 2rem; }
 .button { display: inline-flex; min-height: 48px; align-items: center; justify-content: center; gap: .6rem; border: 1px solid var(--ink); border-radius: var(--radius); padding: .8rem 1.05rem; cursor: pointer; font-weight: 750; line-height: 1; }
-.button:focus-visible, a:focus-visible, button:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid #d38a21; outline-offset: 3px; }
+.button:focus-visible, a:focus-visible, button:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid #fffefa; outline-offset: 0; box-shadow: 0 0 0 6px #0b403b; }
 .button-ink { color: #fff; background: var(--ink); }
 .button-ink:hover { background: var(--teal-dark); }
 .button-paper { color: var(--ink); background: var(--paper); }

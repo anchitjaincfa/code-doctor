@@ -62,7 +62,7 @@ export function PlannedCard({ title, children, illustrative = false }: { title: 
       <span className="planned-label">Planned</span>
       <h3>{title}</h3>
       <p>{children}</p>
-      <div className="planned-empty" aria-label={`${title} has no tour data`}>No illustrative records</div>
+      <div className="planned-empty">No illustrative records</div>
     </article>
   );
 }

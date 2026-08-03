@@ -144,6 +144,8 @@ describe("illustrative tour", () => {
     }
     expect(screen.getAllByText("No illustrative records")).toHaveLength(3);
     expect(screen.getAllByText(/example\.invalid/i).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Analysis is not connected yet/i)).toBeInTheDocument();
+    expect(screen.queryByText(/already represented in the public-response experience/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /export|share|download|copy|print/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /export|share|download|copy|print/i })).not.toBeInTheDocument();
   });
@@ -202,6 +204,7 @@ describe("public feature-state copy", () => {
     rerender(<MethodologyPage />);
     expect(screen.getByText(`Methodology · public-response catalog v${CATALOG_VERSION}`)).toBeInTheDocument();
     expect(screen.getByText(/Demonstrated domain-control acquisition remains planned/i)).toBeInTheDocument();
+    expect(screen.getByText(/public check is not connected to it yet/i)).toBeInTheDocument();
   });
 });
 

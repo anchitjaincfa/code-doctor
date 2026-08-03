@@ -23,12 +23,11 @@ export default function CheckPage() {
       </header>
 
       <section className="check-workbench" aria-label="Choose an inspection mode">
-        <div className="mode-tabs" aria-label="Inspection mode">
+        <div className="mode-tabs" role="group" aria-label="Inspection mode">
           <button
             id="check-mode-paste"
             type="button"
             aria-pressed={mode === "paste"}
-            aria-controls="check-panel-paste"
             onClick={() => setMode("paste")}
           >
             <ClipboardPaste size={18} aria-hidden="true" />
@@ -38,7 +37,6 @@ export default function CheckPage() {
             id="check-mode-range"
             type="button"
             aria-pressed={mode === "range"}
-            aria-controls="check-panel-range"
             onClick={() => setMode("range")}
           >
             <Globe2 size={18} aria-hidden="true" />
