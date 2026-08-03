@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { StateMark } from "@/components/ui";
+import { CATALOG_VERSION } from "@/lib/catalog";
 
 export const metadata: Metadata = { title: "Methodology" };
 const catalog = [
@@ -13,9 +14,9 @@ const catalog = [
 export default function MethodologyPage() {
   return (
     <main id="main-content" className="shell page-main">
-      <header className="page-intro"><p className="eyebrow">Methodology · public-response catalog v0.1.0</p><h1>A claim is only as useful as its boundary.</h1><p className="lede">The launch method is passive, deterministic, and pinned to named checks. It describes an observation—not the whole application.</p></header>
+      <header className="page-intro"><p className="eyebrow">Methodology · public-response catalog v{CATALOG_VERSION}</p><h1>A claim is only as useful as its boundary.</h1><p className="lede">The launch method is passive, deterministic, and pinned to named checks. It describes an observation—not the whole application.</p></header>
       <section className="method-grid">
-        <article className="method-principle"><span>01</span><h2>Authorization precedes acquisition.</h2><p>Paste mode makes no request. Live mode accepts a committed allowlist or a subject with demonstrated control. Refusal happens before egress.</p></article>
+        <article className="method-principle"><span>01</span><h2>Authorization precedes acquisition.</h2><p>Paste mode makes no request. Launch live mode is limited to the exact committed allowlist, with refusal before egress. Demonstrated domain-control acquisition remains planned until a public route implements it.</p></article>
         <article className="method-principle"><span>02</span><h2>Failure cannot look clean.</h2><p>Timed-out, rate-limited, incomplete, or refused work produces an explicit inconclusive or refusal state—not an absence claim.</p></article>
         <article className="method-principle"><span>03</span><h2>Unknowns stay in view.</h2><p>The denominator starts with the pinned catalog. A check disappears only when evidence shows it is not applicable.</p></article>
       </section>

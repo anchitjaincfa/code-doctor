@@ -12,7 +12,7 @@ export function SiteFooter() {
           <Link href="/methodology">Methodology</Link>
           <Link href="/security">Security & privacy</Link>
           <Link href="/verify">Verify a record</Link>
-          <a href="https://github.com/anchitjaincfa/code-doctor/issues/new">Contact on GitHub</a>
+          <a href="mailto:anchit.jain@berkeley.edu">Contact the operator</a>
         </nav>
         <p className="fine-print">Evidence has edges. Every Code Doctor result names them.</p>
       </div>

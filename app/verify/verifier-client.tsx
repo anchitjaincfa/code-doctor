@@ -85,7 +85,9 @@ export default function VerifierClient() {
     ? "Verifying the record…"
     : verification
       ? "Verification complete. Review the four independent verdicts below."
-      : "No verification has run. Paste a signed record to receive four separate verdicts.";
+      : error
+        ? "Verification did not complete. Review the error below."
+        : "No verification has run. Paste a signed record to receive four separate verdicts.";
 
   return (
     <>

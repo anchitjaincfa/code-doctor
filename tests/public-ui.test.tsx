@@ -7,6 +7,9 @@ import PricingPage from "@/app/pricing/page";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import SecurityPage from "@/app/security/page";
+import MethodologyPage from "@/app/methodology/page";
+import Home from "@/app/page";
+import { CATALOG_VERSION } from "@/lib/catalog";
 
 const verificationResponse = {
   ok: true,
@@ -166,20 +169,39 @@ describe("mobile navigation and operator routes", () => {
     }
   });
 
-  it("uses real GitHub operator routes and no reserved email placeholders", () => {
+  it("uses the operator email already published by the range fixture and no reserved placeholders", () => {
     const { rerender } = render(<SiteFooter />);
-    expect(screen.getByRole("link", { name: "Contact on GitHub" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Contact the operator" })).toHaveAttribute(
       "href",
-      "https://github.com/anchitjaincfa/code-doctor/issues/new",
+      "mailto:anchit.jain@berkeley.edu",
     );
     expect(document.body.textContent).not.toMatch(/codedoctor\.example/i);
 
     rerender(<SecurityPage />);
-    expect(screen.getByRole("link", { name: "Open a private GitHub security report" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "anchit.jain@berkeley.edu" })).toHaveAttribute(
       "href",
-      "https://github.com/anchitjaincfa/code-doctor/security/advisories/new",
+      "mailto:anchit.jain@berkeley.edu",
     );
     expect(document.body.textContent).not.toMatch(/codedoctor\.example/i);
+  });
+});
+
+describe("public feature-state copy", () => {
+  it("labels analysis as unconnected everywhere and reads the catalog version from code", () => {
+    const { rerender } = render(<Home />);
+    expect(screen.getByText(/real analysis is being connected/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Review the check boundary" })).toBeInTheDocument();
+
+    rerender(<PricingPage />);
+    expect(screen.getByText(/analysis is not connected/i)).toBeInTheDocument();
+    expect(screen.getByText("Public-response analysis · planned")).toBeInTheDocument();
+
+    rerender(<SecurityPage />);
+    expect(screen.getByText(/analysis is not connected yet/i)).toBeInTheDocument();
+
+    rerender(<MethodologyPage />);
+    expect(screen.getByText(`Methodology · public-response catalog v${CATALOG_VERSION}`)).toBeInTheDocument();
+    expect(screen.getByText(/Demonstrated domain-control acquisition remains planned/i)).toBeInTheDocument();
   });
 });
 
