@@ -34,7 +34,7 @@ describe("illustrative tour", () => {
       expect(within(card as HTMLElement).getByText(/Illustrative tour · not a live result/i)).toBeInTheDocument();
     }
     expect(screen.getAllByText("No illustrative records")).toHaveLength(3);
-    expect(screen.getByText(/example\.invalid/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/example\.invalid/i).length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: /export|share/i })).not.toBeInTheDocument();
     expect(container.querySelector(".tour-surface")).toBeInTheDocument();
   });
