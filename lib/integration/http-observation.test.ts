@@ -86,6 +86,32 @@ describe("HTTP observation integration", () => {
     expect(JSON.stringify(response)).not.toContain(secret);
   });
 
+  it("keeps a reserved pasted source URL as acquisition context without minting a reserved real subject", () => {
+    const response = runPastedHttpObservation(
+      {
+        url: "https://pasted-response.invalid/",
+        status: 200,
+        headers: { "x-content-type-options": ["nosniff"] },
+        body: "<html><body>pasted response</body></html>",
+      },
+      { now, idFactory: () => "placeholder-paste-run" },
+    );
+
+    expect(response.run).toMatchObject({
+      id: "placeholder-paste-run",
+      subject: "user-supplied-response",
+      provenance: {
+        kind: "REAL",
+        acquisition: "USER_SUPPLIED",
+        authorizedSubject: "user-supplied-response",
+      },
+    });
+    expect(response.acquisition).toMatchObject({
+      requestedUrl: "https://pasted-response.invalid/",
+      finalUrl: "https://pasted-response.invalid/",
+    });
+  });
+
   it("pre-authorizes the committed live target and uses only the controlled capture", async () => {
     const captureLive = vi.fn(async () => liveCapture());
     const response = await runLiveHttpObservation(allowlistedUrl, {
