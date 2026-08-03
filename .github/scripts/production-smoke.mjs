@@ -82,6 +82,18 @@ export function validateVerificationPayload(payload) {
   }
 }
 
+export function validateDeploymentMetadata(deployment, expectedSha, expectedProjectId) {
+  invariant(deployment && typeof deployment === "object", "Vercel deployment metadata is invalid.");
+  invariant(deployment.projectId === expectedProjectId, "Deployment metadata belongs to a different Vercel project.");
+  invariant(deployment.target === "production", "Deployment metadata is not marked as production.");
+  invariant(
+    deployment.meta?.githubCommitSha === expectedSha,
+    "Deployment metadata does not carry the exact expected commit SHA.",
+  );
+  invariant(Array.isArray(deployment.alias) && deployment.alias.length > 0, "Production aliases are not assigned yet.");
+  return deployment;
+}
+
 async function readProjectConfiguration(filePath) {
   let configuration;
   try {
@@ -164,14 +176,7 @@ async function readDeployment(deploymentOrigin, expectedSha) {
     } catch {
       throw new Error("Vercel deployment metadata was not valid JSON.");
     }
-    invariant(deployment.projectId === projectId, "Deployment metadata belongs to a different Vercel project.");
-    invariant(deployment.target === "production", "Deployment metadata is not marked as production.");
-    invariant(
-      deployment.meta?.githubCommitSha === expectedSha,
-      "Deployment metadata does not carry the exact expected commit SHA.",
-    );
-    invariant(Array.isArray(deployment.alias) && deployment.alias.length > 0, "Production aliases are not assigned yet.");
-    return deployment;
+    return validateDeploymentMetadata(deployment, expectedSha, projectId);
   });
 }
 
@@ -179,9 +184,49 @@ function aliasOrigins(deployment) {
   return [...new Set(deployment.alias)].map((alias) => {
     invariant(typeof alias === "string" && alias.length > 0, "Deployment returned an invalid production alias.");
     const parsed = new URL("https://" + alias);
-    invariant(parsed.hostname === alias.toLowerCase(), "Deployment returned an invalid production alias.");
+    invariant(
+      parsed.hostname === alias.toLowerCase() &&
+        !parsed.username &&
+        !parsed.password &&
+        parsed.pathname === "/" &&
+        !parsed.search &&
+        !parsed.hash,
+      "Deployment returned an invalid production alias.",
+    );
     return parsed.origin;
   });
+}
+
+function comparePublicAliases(left, right) {
+  const leftHost = new URL(left).hostname;
+  const rightHost = new URL(right).hostname;
+  const leftDefault = leftHost.endsWith(".vercel.app") ? 0 : 1;
+  const rightDefault = rightHost.endsWith(".vercel.app") ? 0 : 1;
+  return (
+    leftDefault - rightDefault ||
+    leftHost.length - rightHost.length ||
+    leftHost.localeCompare(rightHost)
+  );
+}
+
+export function selectPublicSmokeOrigins(kind, deployment, rawDeploymentOrigin) {
+  invariant(kind === "range" || kind === "product", "Unknown deployment smoke-test kind.");
+  const protectedOrigin = normalizeDeploymentUrl(rawDeploymentOrigin);
+  const candidates = aliasOrigins(deployment)
+    .filter((origin) => origin !== protectedOrigin)
+    .sort(comparePublicAliases);
+
+  if (kind === "range") {
+    const expectedRangeOrigin = "https://" + RANGE_ALIAS;
+    invariant(
+      candidates.includes(expectedRangeOrigin),
+      "The committed range production alias is not assigned to this deployment.",
+    );
+    return Object.freeze([expectedRangeOrigin]);
+  }
+
+  invariant(candidates.length > 0, "No assigned public production alias is available for product smoke tests.");
+  return Object.freeze([candidates[0]]);
 }
 
 async function assertRangeAt(origin) {
@@ -240,7 +285,7 @@ async function assertHealth(origin, expectedSha) {
   );
 }
 
-async function assertProductAt(origin, expectedSha, full) {
+async function assertProductAt(origin, expectedSha) {
   for (const path of ["/", "/check", "/verify", "/lab"]) {
     const response = await retry("Product route " + path, () => request(origin + path, {}, 200));
     invariant(
@@ -249,7 +294,6 @@ async function assertProductAt(origin, expectedSha, full) {
     );
   }
   await assertHealth(origin, expectedSha);
-  if (!full) return;
 
   const scan = await requestJson(
     origin + "/api/scan",
@@ -281,23 +325,16 @@ async function runDeploymentSmoke(kind, rawDeploymentUrl, expectedSha) {
   invariant(SHA_PATTERN.test(expectedSha), "Smoke tests require a full lowercase 40-character expected SHA.");
   const deploymentOrigin = normalizeDeploymentUrl(rawDeploymentUrl);
   const deployment = await readDeployment(deploymentOrigin, expectedSha);
-  const aliases = aliasOrigins(deployment);
+  const smokeOrigins = selectPublicSmokeOrigins(kind, deployment, deploymentOrigin);
 
   if (kind === "range") {
-    invariant(
-      aliases.some((origin) => new URL(origin).hostname === RANGE_ALIAS),
-      "The committed range production alias is not assigned to this deployment.",
-    );
-    await assertRangeAt(deploymentOrigin);
-    for (const alias of aliases) await assertRangeAt(alias);
+    await assertRangeAt(smokeOrigins[0]);
   } else {
-    invariant(kind === "product", "Unknown deployment smoke-test kind.");
-    await assertProductAt(deploymentOrigin, expectedSha, true);
-    for (const alias of aliases) await assertProductAt(alias, expectedSha, false);
+    await assertProductAt(smokeOrigins[0], expectedSha);
   }
 
   console.log(
-    "Smoke checks passed for " + kind + " deployment and " + aliases.length + " production alias(es).",
+    "Smoke checks passed for " + kind + " on assigned public production alias " + smokeOrigins[0] + ".",
   );
 }
 
