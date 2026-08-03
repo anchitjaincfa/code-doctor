@@ -47,7 +47,7 @@ test("verifier rejects invalid JSON and preserves the four-dimension contract", 
   await page.goto("/verify");
   await page.getByLabel("Signed Code Doctor record").fill("not-json");
   await page.getByRole("button", { name: "Verify record" }).click();
-  await expect(page.getByRole("alert")).toHaveText("The record must be valid JSON before it can be verified.");
+  await expect(page.locator(".form-error[role=\"alert\"]")).toHaveText("The record must be valid JSON before it can be verified.");
 
   for (const heading of ["Structure & digest", "Signature & key", "Freshness", "Authorization"]) {
     await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
