@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { AUTHORIZATION_BASIS, CATALOG_V1, CATALOG_VERSION, CONSEQUENCE_ORDER } from "./index";
 
 describe("catalog v1.0", () => {
