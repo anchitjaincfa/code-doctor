@@ -6,7 +6,6 @@ import {
   mintShareableArtifact,
   proveDomainControl,
   publicKeyFingerprint,
-  signArtifact,
   verifyArtifact,
   type ArtifactManifest,
   type DomainControlProof,
