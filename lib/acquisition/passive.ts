@@ -36,7 +36,7 @@ export function normalizeHeaders(input: HeaderInput): Readonly<Record<string, re
   }
 
   const output: Record<string, readonly string[]> = Object.create(null);
-  for (const [name, values] of [...normalized.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [name, values] of [...normalized.entries()].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
     Object.defineProperty(output, name, {
       value: Object.freeze([...values]),
       enumerable: true,
