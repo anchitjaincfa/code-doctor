@@ -2,7 +2,9 @@ import { createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
 import { canonicalize, sha256Hex, type JcsValue } from "./canonical";
 import {
   assertShareablePublicationAllowed,
+  verifyWellKnownChallenge,
   type DomainControlProof,
+  type WellKnownAdapter,
 } from "./domain-proof";
 import {
   publicKeyFingerprint,
@@ -83,16 +85,26 @@ export function signArtifact<TManifest extends ArtifactManifest>(
   };
 }
 
-export function mintShareableArtifact<TManifest extends ArtifactManifest>(
+export async function mintShareableArtifact<TManifest extends ArtifactManifest>(
   manifest: TManifest,
   configuration: { readonly kid: string; readonly privateKeyPkcs8Base64: string },
-): SignedArtifact<TManifest> {
+  proofAdapter: WellKnownAdapter,
+): Promise<SignedArtifact<TManifest>> {
   const issuedAt = parseExactInstant(manifest.issuedAt);
   const expiresAt = parseExactInstant(manifest.expiresAt);
   if (issuedAt === null || expiresAt === null || expiresAt <= issuedAt || expiresAt - issuedAt > MAX_ARTIFACT_AGE_MS) {
     throw new TypeError("Shareable artifacts require exact UTC timestamps and an expiry no later than seven days.");
   }
-  assertShareablePublicationAllowed(manifest.subject.hostname, manifest.subject.authorization, manifest.expiresAt);
+  const proof = manifest.subject.authorization;
+  assertShareablePublicationAllowed(manifest.subject.hostname, proof, manifest.issuedAt);
+  const reverified = await verifyWellKnownChallenge({
+    hostname: manifest.subject.hostname,
+    expectedChallenge: proof.challenge,
+    adapter: proofAdapter,
+  });
+  if (!reverified) {
+    throw new TypeError("Domain proof must be re-observed at the exact well-known URL during publication.");
+  }
   return signArtifact(manifest, configuration);
 }
 
@@ -111,11 +123,11 @@ function inspectSubjectAuthorization(manifest: Record<string, unknown>): Verific
     assertShareablePublicationAllowed(
       hostname,
       proof as unknown as DomainControlProof,
-      String(manifest.expiresAt ?? ""),
+      String(manifest.issuedAt ?? ""),
     );
-    return { status: "PASS", reason: "Signed artifact contains an exact-subject proof valid through artifact expiry." };
+    return { status: "PASS", reason: "Signed artifact records exact-subject proof valid when it was issued." };
   } catch {
-    return { status: "FAIL", reason: "Subject proof is absent, mismatched, malformed, or too short-lived." };
+    return { status: "FAIL", reason: "Subject proof is absent, mismatched, malformed, or not valid at issuance." };
   }
 }
 

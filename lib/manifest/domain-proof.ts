@@ -112,17 +112,18 @@ export async function proveDomainControl(input: {
 export function assertShareablePublicationAllowed(
   hostname: string,
   proof: DomainControlProof | undefined,
-  artifactExpiresAt: string,
+  publicationAt: string,
 ): asserts proof is DomainControlProof {
   const normalized = normalizeHostname(hostname);
-  const artifactExpiry = parseTimestamp(artifactExpiresAt);
+  const publicationTime = parseTimestamp(publicationAt);
   if (
     !proof ||
     proof.method !== "WELL_KNOWN_HMAC_V1" ||
     proof.hostname !== normalized ||
     proof.verificationUrl !== domainVerificationUrl(normalized) ||
-    parseTimestamp(proof.verifiedAt) >= parseTimestamp(proof.expiresAt) ||
-    parseTimestamp(proof.expiresAt) < artifactExpiry
+    parseTimestamp(proof.verifiedAt) > publicationTime ||
+    parseTimestamp(proof.expiresAt) < publicationTime ||
+    parseTimestamp(proof.verifiedAt) >= parseTimestamp(proof.expiresAt)
   ) {
     throw new AcquisitionFailure(
       "DOMAIN_PROOF_REQUIRED",
