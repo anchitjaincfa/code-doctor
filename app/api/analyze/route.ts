@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { NextResponse } from "next/server";
-import { capturePastedResponse, toPassiveObservation } from "@/lib/acquisition";
+import { runPastedHttpObservation } from "@/lib/integration";
 import { apiError, parseJson } from "@/lib/http/api";
 
 export const runtime = "nodejs";
@@ -15,8 +15,7 @@ const schema = z.object({
 export async function POST(request: Request): Promise<NextResponse> {
   try {
     const input = await parseJson(request, schema);
-    const capture = capturePastedResponse(input);
-    return NextResponse.json({ ok: true, observation: toPassiveObservation(capture) });
+    return NextResponse.json(runPastedHttpObservation(input));
   } catch (error) {
     return apiError(error);
   }

@@ -13,7 +13,7 @@ type Headers = ReadonlyMap<string, readonly string[]>;
 
 function normalizedHeaders(input: HttpObservationInput["headers"]): Headers {
   const result = new Map<string, readonly string[]>();
-  for (const [name, raw] of Object.entries(input)) {
+  for (const [name, raw] of Object.entries(input.headers)) {
     if (raw === undefined) continue;
     result.set(name.toLowerCase(), Object.freeze(typeof raw === "string" ? [raw] : [...raw]));
   }

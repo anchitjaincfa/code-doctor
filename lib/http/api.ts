@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { ZodError, type ZodType } from "zod";
 import { AcquisitionFailure } from "@/lib/acquisition/types";
+import { ObservationRunFailure } from "@/lib/integration";
+import type { Run } from "@/lib/kernel";
 
 export async function parseJson<T>(request: Request, schema: ZodType<T>): Promise<T> {
   let input: unknown;
@@ -12,7 +14,14 @@ export async function parseJson<T>(request: Request, schema: ZodType<T>): Promis
   return schema.parse(input);
 }
 
-export function apiError(error: unknown): NextResponse {
+export function apiError(caught: unknown): NextResponse {
+  let error = caught;
+  let run: Run | undefined;
+  if (caught instanceof ObservationRunFailure) {
+    error = caught.failure;
+    run = caught.run;
+  }
+
   if (error instanceof ZodError) {
     return NextResponse.json(
       {
@@ -32,13 +41,18 @@ export function apiError(error: unknown): NextResponse {
       ? error.code === "INVALID_INPUT" ? 400 : 403
       : error.code === "TIME_BUDGET_EXCEEDED" ? 504 : 422;
     return NextResponse.json(
-      { ok: false, error: { code: error.code, disposition: error.disposition, message: error.message } },
+      {
+        ok: false,
+        ...(run ? { run } : {}),
+        error: { code: error.code, disposition: error.disposition, message: error.message },
+      },
       { status },
     );
   }
   return NextResponse.json(
     {
       ok: false,
+      ...(run ? { run } : {}),
       error: {
         code: "INTERNAL_ERROR",
         disposition: "FAILED",
