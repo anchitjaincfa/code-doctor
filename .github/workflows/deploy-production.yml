@@ -1,0 +1,161 @@
+name: Deploy production
+
+run-name: Deploy ${{ inputs.expected_sha }} to production
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Full 40-character commit SHA selected for production
+        required: true
+        type: string
+      confirm_production:
+        description: Confirm that both production projects may be updated
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: code-doctor-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify exact selected commit
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          DISPATCH_SHA: ${{ github.sha }}
+          CONFIRM_PRODUCTION: ${{ inputs.confirm_production }}
+        run: |
+          set -euo pipefail
+          checked_out_sha="$(git rev-parse HEAD)"
+          node .github/scripts/production-smoke.mjs exact-sha \
+            "$EXPECTED_SHA" "$DISPATCH_SHA" "$checked_out_sha" "$CONFIRM_PRODUCTION"
+      - name: Verify required secrets exist
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PRODUCT_PROJECT_ID: ${{ secrets.VERCEL_PRODUCT_PROJECT_ID }}
+          VERCEL_RANGE_PROJECT_ID: ${{ secrets.VERCEL_RANGE_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          for secret_name in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PRODUCT_PROJECT_ID VERCEL_RANGE_PROJECT_ID; do
+            if [ -z "${!secret_name:-}" ]; then
+              echo "::error::Missing required secret: $secret_name"
+              exit 1
+            fi
+          done
+
+  deploy_range:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      deployment_url: ${{ steps.deploy.outputs.deployment_url }}
+    env:
+      EXPECTED_SHA: ${{ inputs.expected_sha }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_RANGE_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Recheck checkout and Vercel CLI pin
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          cli_version="$(npx --yes vercel@54.2.0 --version)"
+          case "$cli_version" in
+            *54.2.0*) ;;
+            *) echo "::error::Unexpected Vercel CLI version"; exit 1 ;;
+          esac
+      - name: Pull production range settings
+        run: npx --yes vercel@54.2.0 pull --yes --environment=production --token "$VERCEL_TOKEN" --no-color
+      - name: Verify range project binding and root
+        run: node .github/scripts/production-smoke.mjs project-config range .vercel/project.json
+      - name: Build range on the GitHub runner
+        run: npx --yes vercel@54.2.0 build --prod --token "$VERCEL_TOKEN" --no-color
+      - name: Deploy prebuilt range to production
+        id: deploy
+        run: |
+          set -euo pipefail
+          deployment_url="$(npx --yes vercel@54.2.0 deploy --prebuilt --prod --archive=tgz --token "$VERCEL_TOKEN" --no-color --meta "githubCommitSha=$EXPECTED_SHA")"
+          node .github/scripts/production-smoke.mjs deployment-url "$deployment_url"
+          echo "deployment_url=$deployment_url" >> "$GITHUB_OUTPUT"
+      - name: Smoke range deployment and production aliases
+        run: node .github/scripts/production-smoke.mjs range "${{ steps.deploy.outputs.deployment_url }}" "$EXPECTED_SHA"
+
+  deploy_product:
+    needs: [preflight, deploy_range]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      deployment_url: ${{ steps.deploy.outputs.deployment_url }}
+    env:
+      EXPECTED_SHA: ${{ inputs.expected_sha }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PRODUCT_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Recheck checkout and Vercel CLI pin
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          cli_version="$(npx --yes vercel@54.2.0 --version)"
+          case "$cli_version" in
+            *54.2.0*) ;;
+            *) echo "::error::Unexpected Vercel CLI version"; exit 1 ;;
+          esac
+      - name: Pull production product settings
+        run: npx --yes vercel@54.2.0 pull --yes --environment=production --token "$VERCEL_TOKEN" --no-color
+      - name: Verify product project binding
+        run: node .github/scripts/production-smoke.mjs project-config product .vercel/project.json
+      - name: Build product on the GitHub runner
+        run: npx --yes vercel@54.2.0 build --prod --token "$VERCEL_TOKEN" --no-color
+      - name: Deploy prebuilt product to production
+        id: deploy
+        run: |
+          set -euo pipefail
+          deployment_url="$(npx --yes vercel@54.2.0 deploy --prebuilt --prod --archive=tgz --token "$VERCEL_TOKEN" --no-color --meta "githubCommitSha=$EXPECTED_SHA" --env "CODE_DOCTOR_DEPLOYMENT_SHA=$EXPECTED_SHA")"
+          node .github/scripts/production-smoke.mjs deployment-url "$deployment_url"
+          echo "deployment_url=$deployment_url" >> "$GITHUB_OUTPUT"
+      - name: Smoke product deployment and production aliases
+        run: node .github/scripts/production-smoke.mjs product "${{ steps.deploy.outputs.deployment_url }}" "$EXPECTED_SHA"
+
+  summary:
+    needs: [deploy_range, deploy_product]
+    runs-on: ubuntu-latest
+    if: success()
+    steps:
+      - name: Record production deployment URLs
+        env:
+          RANGE_URL: ${{ needs.deploy_range.outputs.deployment_url }}
+          PRODUCT_URL: ${{ needs.deploy_product.outputs.deployment_url }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          {
+            echo "## Production deployment"
+            echo
+            echo "- Commit: $EXPECTED_SHA"
+            echo "- Range: $RANGE_URL"
+            echo "- Product: $PRODUCT_URL"
+          } >> "$GITHUB_STEP_SUMMARY"
