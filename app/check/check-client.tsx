@@ -89,12 +89,88 @@ interface ObservationResponse {
   };
 }
 
+const claimStates = new Set<string>([
+  "EXPOSED_CONFIRMED",
+  "EXPOSED_INDICATED",
+  "EXPECTED_PUBLIC",
+  "NOT_OBSERVED",
+  "INCONCLUSIVE",
+  "UNVERIFIABLE_WITHOUT",
+  "NOT_APPLICABLE",
+  "SUPPRESSED",
+]);
+const consequences = new Set<string>(["CRITICAL", "HIGH", "MODERATE", "LOW"]);
+const redactions = new Set<string>(["NONE", "MASKED", "METADATA_ONLY"]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function isEvidence(value: unknown): value is RenderableEvidence {
+  if (!isRecord(value) || !isRecord(value.recipe)) return false;
+  return typeof value.summary === "string"
+    && (value.fingerprint === undefined || typeof value.fingerprint === "string")
+    && typeof value.recipe.source === "string"
+    && typeof value.recipe.selector === "string"
+    && typeof value.recipe.transformation === "string"
+    && typeof value.redaction === "string"
+    && redactions.has(value.redaction)
+    && typeof value.observedAt === "string"
+    && typeof value.expiresAt === "string"
+    && typeof value.catalogVersion === "string"
+    && typeof value.freshness === "string";
+}
+
+function isRenderableClaim(value: unknown): value is RenderableClaim {
+  if (!isRecord(value) || !isRecord(value.check) || !Array.isArray(value.evidence)) return false;
+  if (
+    typeof value.checkId !== "string"
+    || typeof value.state !== "string"
+    || !claimStates.has(value.state)
+    || typeof value.check.title !== "string"
+    || typeof value.check.businessConsequence !== "string"
+    || typeof value.check.consequence !== "string"
+    || !consequences.has(value.check.consequence)
+    || !value.evidence.every(isEvidence)
+    || (value.limitation !== undefined && typeof value.limitation !== "string")
+  ) return false;
+
+  if (value.applicabilityEvidence === undefined) return true;
+  return isRecord(value.applicabilityEvidence)
+    && typeof value.applicabilityEvidence.reason === "string"
+    && isEvidence(value.applicabilityEvidence.evidence);
+}
+
 function isObservationResponse(value: unknown): value is ObservationResponse {
-  if (!value || typeof value !== "object") return false;
-  const record = value as Record<string, unknown>;
-  if (record.ok !== true || !record.run || !record.catalog || !record.result) return false;
-  const result = record.result as Record<string, unknown>;
-  return result.bounded === true && typeof result.complete === "boolean" && Array.isArray(result.claims);
+  if (!isRecord(value) || value.ok !== true) return false;
+  if (!isRecord(value.run) || !isRecord(value.run.provenance)) return false;
+  if (
+    typeof value.run.subject !== "string"
+    || !["COMPLETED", "INCONCLUSIVE"].includes(String(value.run.state))
+    || typeof value.run.stateChangedAt !== "string"
+    || value.run.provenance.kind !== "REAL"
+    || !["USER_SUPPLIED", "AUTHORIZED_RANGE"].includes(String(value.run.provenance.acquisition))
+  ) return false;
+
+  if (
+    !isRecord(value.catalog)
+    || typeof value.catalog.version !== "string"
+    || typeof value.catalog.size !== "number"
+  ) return false;
+
+  if (!isRecord(value.result) || !isRecord(value.result.coverage) || !isRecord(value.result.trust)) {
+    return false;
+  }
+  const coverageKeys = ["catalogSize", "excludedWithEvidence", "denominator", "observed", "unknown"];
+  return typeof value.result.headline === "string"
+    && typeof value.result.complete === "boolean"
+    && value.result.bounded === true
+    && typeof value.result.inputBytes === "number"
+    && Array.isArray(value.result.claims)
+    && value.result.claims.every(isRenderableClaim)
+    && coverageKeys.every((key) => typeof value.result.coverage[key] === "number")
+    && typeof value.result.trust.noCertification === "string"
+    && typeof value.result.trust.unknownLead === "string";
 }
 
 function apiErrorMessage(payload: unknown): string {
@@ -149,7 +225,7 @@ function ClaimCard({ claim }: { claim: RenderableClaim }) {
             {evidence.length > 0 ? (
               <ol className="evidence-records">
                 {evidence.map((item, index) => (
-                  <li key={item.fingerprint ?? `${item.observedAt}-${index}`}>
+                  <li key={`${item.fingerprint ?? item.observedAt}-${index}`}>
                     <p>{item.summary}</p>
                     <dl>
                       <div><dt>Redaction</dt><dd>{item.redaction}</dd></div>
@@ -192,7 +268,7 @@ function ResultExperience({ response }: { response: ObservationResponse }) {
     : "exact consented range target";
 
   return (
-    <section id="check-result" className="result-experience real-result" aria-labelledby="result-heading">
+    <section className="result-experience real-result" aria-labelledby="result-heading">
       <header className={`scope-headline ${response.result.complete ? "" : "scope-inconclusive"}`}>
         <p className="eyebrow">Current-session observation · real evidence</p>
         <h2 id="result-heading">
@@ -268,7 +344,7 @@ export default function CheckClient() {
   }
 
   async function requestObservation(endpoint: "/api/analyze" | "/api/scan", payload: unknown) {
-    if (isLoading) return;
+    if (isLoading || activeController.current) return;
 
     const requestId = requestSequence.current + 1;
     requestSequence.current = requestId;
@@ -300,7 +376,7 @@ export default function CheckClient() {
       }
       setResult(body);
     } catch (caught) {
-      if (caught instanceof DOMException && caught.name === "AbortError") return;
+      if (isRecord(caught) && caught.name === "AbortError") return;
       if (requestSequence.current !== requestId) return;
       setError("The check service could not be reached. No claims or coverage were produced.");
     } finally {
@@ -313,7 +389,7 @@ export default function CheckClient() {
 
   function submitPaste(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (isLoading) return;
+    if (isLoading || activeController.current) return;
 
     let parsed;
     try {
@@ -335,7 +411,7 @@ export default function CheckClient() {
   }
 
   function submitRange() {
-    if (isLoading) return;
+    if (isLoading || activeController.current) return;
     void requestObservation("/api/scan", { url: RANGE_URL });
   }
 
@@ -403,7 +479,7 @@ export default function CheckClient() {
         {error ? <p className="check-error" role="alert">{error}</p> : null}
       </section>
 
-      {result ? <ResultExperience response={result} /> : null}
+      <div id="check-result">{result ? <ResultExperience response={result} /> : null}</div>
     </>
   );
 }
