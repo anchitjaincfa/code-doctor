@@ -97,7 +97,7 @@ function requestPinned(
   const requestModule = url.protocol === "https:" ? https : http;
 
   return new Promise((resolve, reject) => {
-    const requestOptions: RequestOptions & { autoSelectFamily: boolean } = {
+    const requestOptions: RequestOptions = {
         method: "GET",
         headers: {
           "user-agent": SCANNER_USER_AGENT,
