@@ -15,11 +15,11 @@ The repository is private. A live URL can lag the branch until the corresponding
 | Surface | Shipped in the repository | Explicitly planned / not yet claimed |
 | --- | --- | --- |
 | Public explanation | Home, methodology, pricing disclosure, security, privacy, terms, illustrative tour, and record-verifier routes | Editorial expansion and localization |
-| Check experience | Paste and live-mode contract UI; bounded request schemas; current-session processing | Connected result rendering on `/check`; no durable history today |
-| Deterministic analysis | Versioned check catalog and analyzer library with unit tests | Broader catalog and connected public result experience |
-| Live acquisition | HTTPS-only, pinned-address transport and exact committed allowlist for `code-doctor-range.vercel.app` | Arbitrary targets remain refused; durable domain-proof issuance is not shipped |
+| Check experience | Connected paste-response and exact allowlisted range flows; bounded parsing; current-session real-evidence rendering on `/check` | No durable history or public signed-record export today |
+| Deterministic analysis | Versioned check catalog and analyzer connected to both bounded acquisition paths, with unit and browser tests | Broader catalog and credentialed configuration analysis |
+| Live acquisition | HTTPS-only, pinned-address transport and exact committed allowlist for `code-doctor-range.vercel.app`; the UI offers no arbitrary target field | Arbitrary targets remain refused; durable domain-proof issuance is not shipped |
 | Verification | Four independent verdicts: integrity, signature/key, freshness, and subject authorization | Multi-key operational rotation and revocation service |
-| Evidence sharing | Signed artifact library and environment-backed public verification key endpoint | Public export/share controls are not shipped; the tour has none |
+| Evidence sharing | Signed artifact library and environment-backed public verification key endpoint | Public export/share controls are not shipped; the current check mints no record and the tour has no export |
 | Accounts and storage | No account and no durable inspection history | Opt-in durable history, access controls, retention settings, and deletion workflow |
 | Commercial surface | Truthful preview pricing disclosure | Paid checkout and subscriptions |
 | Token Saver Lab | Isolated deterministic routing lab at `/lab`; it cannot influence findings | Additional evaluation fixtures and model adapters |
@@ -30,8 +30,8 @@ The repository is private. A live URL can lag the branch until the corresponding
 | Method and route | Current contract |
 | --- | --- |
 | `GET /api/health` | No-store health, acquisition-policy, and manifest-capability summary |
-| `POST /api/analyze` | Validates a supplied URL, status, headers, and bounded body; currently returns a passive observation rather than a security finding |
-| `POST /api/scan` | Runs bounded live acquisition only for the exact committed demonstration target |
+| `POST /api/analyze` | Validates a supplied URL, status, headers, and bounded body, then returns versioned deterministic claims, evidence, coverage, and explicit limits |
+| `POST /api/scan` | Runs bounded live acquisition only for the exact committed demonstration target, then applies the same deterministic analyzer contract |
 | `POST /api/verify` | Deterministically evaluates a submitted signed artifact and keeps four verdict dimensions separate |
 | `GET /api/verification-key` | Publishes the configured public verification key record; never returns a private key |
 
@@ -57,9 +57,9 @@ See [PLAN.md](PLAN.md) for the architecture, threat model, release gates, and ex
 | `npm run dev` | Start the local Next.js development server |
 | `npm run lint` | Run the repository ESLint policy |
 | `npm run typecheck` | Type-check without emitting files |
-| `npm test` | Run deterministic Vitest suites |
+| `npm test` | Run deterministic Vitest suites; browser specs are excluded |
 | `npm run build` | Produce the production Next.js build |
-| `npm run test:e2e` | Run desktop/mobile Playwright navigation, contract, and accessibility checks |
+| `npm run test:e2e` | Run the connected-check plus desktop/mobile release and accessibility browser suites |
 | `npm run audit:prod` | Fail on high or critical production-dependency advisories |
 | `npm run verify` | Run lint, typecheck, unit tests, and the production build |
 

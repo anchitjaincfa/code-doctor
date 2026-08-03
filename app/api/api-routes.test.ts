@@ -55,6 +55,41 @@ describe("observation API routes", () => {
     expect(JSON.stringify(payload)).not.toContain("private-value");
   });
 
+  it("accepts array headers and a reserved placeholder as source context", async () => {
+    const response = await analyzePost(jsonRequest("/api/analyze", {
+      url: "https://playwright.invalid/",
+      status: 200,
+      headers: {
+        "content-type": ["text/html"],
+        "x-content-type-options": ["nosniff"],
+      },
+      body: "<html><title>Playwright</title></html>",
+    }));
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload).toMatchObject({
+      ok: true,
+      run: {
+        subject: "user-supplied-response",
+        provenance: {
+          kind: "REAL",
+          acquisition: "USER_SUPPLIED",
+          authorizedSubject: "user-supplied-response",
+        },
+      },
+      acquisition: {
+        provenance: "pasted-response",
+        scope: {
+          requestedUrl: "https://playwright.invalid/",
+          finalUrl: "https://playwright.invalid/",
+        },
+      },
+      result: { bounded: true, claims: expect.any(Array) },
+    });
+    expect(payload.result.claims).toHaveLength(22);
+  });
+
   it("refuses an arbitrary live target without a run or claim payload", async () => {
     const response = await scanPost(jsonRequest("/api/scan", {
       url: "https://example.com/",

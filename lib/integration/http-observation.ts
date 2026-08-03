@@ -283,7 +283,10 @@ export function runPastedHttpObservation(
 ): ObservationSuccess {
   const created = currentDate(dependencies);
   const capture = capturePastedResponse(input, created);
-  const subject = new URL(capture.finalUrl).hostname;
+  const sourceHostname = new URL(capture.finalUrl).hostname;
+  const subject = sourceHostname.endsWith(".invalid")
+    ? "user-supplied-response"
+    : sourceHostname;
   const planned = createRealRun({
     id: dependencies.idFactory?.() ?? randomUUID(),
     subject,
