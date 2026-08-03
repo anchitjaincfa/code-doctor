@@ -1,10 +1,12 @@
-export type Capability =
-  | "codeReasoning"
-  | "securityReasoning"
-  | "longContext"
-  | "toolUse"
-  | "structuredOutput";
+export const CAPABILITIES = [
+  "codeReasoning",
+  "securityReasoning",
+  "longContext",
+  "toolUse",
+  "structuredOutput",
+] as const;
 
+export type Capability = (typeof CAPABILITIES)[number];
 export type CapabilityProfile = Record<Capability, number>;
 
 export interface ModelProfile {
@@ -34,26 +36,36 @@ export interface RouteRequest {
 
 export interface CandidateAudit {
   modelId: string;
+  label: string;
+  lane: ModelProfile["lane"];
+  evaluationVersion: string;
   clearsFloor: boolean;
-  estimatedCostCents: number;
-  reasons: string[];
+  exactCostCents: number;
+  reasons: readonly string[];
+}
+
+interface DecisionBase {
+  policyVersion: string;
+  taskClass: TaskClass;
+  candidates: readonly CandidateAudit[];
 }
 
 export type RouteDecision =
-  | {
+  | (DecisionBase & {
       status: "selected";
-      policyVersion: string;
-      taskClass: TaskClass;
       selected: ModelProfile;
-      estimatedCostCents: number;
+      exactCostCents: number;
       rationale: string;
-      candidates: CandidateAudit[];
-    }
-  | {
+    })
+  | (DecisionBase & {
       status: "deferred";
-      policyVersion: string;
-      taskClass: TaskClass;
-      estimatedCostCents: number;
+      reason: "no-capable-model";
+      exactCostCents: null;
       rationale: string;
-      candidates: CandidateAudit[];
-    };
+    })
+  | (DecisionBase & {
+      status: "deferred";
+      reason: "budget-exceeded";
+      exactCostCents: number;
+      rationale: string;
+    });
