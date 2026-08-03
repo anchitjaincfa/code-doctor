@@ -257,3 +257,30 @@ select { min-height: 52px; }
 
 .data-handling-note { margin: .8rem 0 0; color: var(--rust); font-size: .8rem; font-weight: 700; }
 .check-placeholder { margin-top: 1.2rem; }
+
+@media (max-width: 720px) {
+  .header-inner { align-items: flex-start; gap: .75rem; }
+  .primary-nav {
+    order: 3;
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .35rem;
+    overflow: visible;
+  }
+  .primary-nav a {
+    display: flex;
+    min-height: 42px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--line);
+    padding: .5rem .35rem;
+    text-align: center;
+  }
+  .header-action {
+    order: 4;
+    display: inline-flex;
+    width: 100%;
+    margin: 0 0 .8rem;
+  }
+}

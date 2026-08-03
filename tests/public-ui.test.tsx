@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import CheckPage from "@/app/check/page";
 import VerifierClient from "@/app/verify/verifier-client";
 import TourPage from "@/app/tour/page";
-import PricingPage from "@/app/pricing/page";
+import PricingPage from "@/app/pricing/page";\nimport { SiteHeader } from "@/components/site-header";\nimport { SiteFooter } from "@/components/site-footer";\nimport SecurityPage from "@/app/security/page";
 
 const verificationResponse = {
   ok: true,
@@ -140,6 +140,43 @@ describe("illustrative tour", () => {
     expect(screen.getAllByText(/example\.invalid/i).length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: /export|share|download|copy|print/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /export|share|download|copy|print/i })).not.toBeInTheDocument();
+  });
+});
+
+describe("mobile navigation and operator routes", () => {
+  it("keeps every primary destination and CTA reachable at a 320px viewport", () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 320 });
+    render(<SiteHeader />);
+
+    for (const [name, href] of [
+      ["Check", "/check"],
+      ["Methodology", "/methodology"],
+      ["Pricing", "/pricing"],
+      ["Security", "/security"],
+      ["Verify", "/verify"],
+      ["Begin a check", "/check"],
+    ]) {
+      const link = screen.getByRole("link", { name });
+      expect(link).toHaveAttribute("href", href);
+      expect(link).not.toHaveAttribute("aria-hidden", "true");
+      expect(link).not.toHaveAttribute("tabindex", "-1");
+    }
+  });
+
+  it("uses real GitHub operator routes and no reserved email placeholders", () => {
+    const { rerender } = render(<SiteFooter />);
+    expect(screen.getByRole("link", { name: "Contact on GitHub" })).toHaveAttribute(
+      "href",
+      "https://github.com/anchitjaincfa/code-doctor/issues/new",
+    );
+    expect(document.body.textContent).not.toMatch(/codedoctor\.example/i);
+
+    rerender(<SecurityPage />);
+    expect(screen.getByRole("link", { name: "Open a private GitHub security report" })).toHaveAttribute(
+      "href",
+      "https://github.com/anchitjaincfa/code-doctor/security/advisories/new",
+    );
+    expect(document.body.textContent).not.toMatch(/codedoctor\.example/i);
   });
 });
 
