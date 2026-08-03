@@ -98,7 +98,7 @@ export function parseRawHttpResponse(
       refuse("Response contains an invalid header name.");
     }
     const value = line.slice(colon + 1).trim();
-    if (/[\u0000\r\n]/.test(value)) {
+    if (/[\u0000-\u0008\u000a-\u001f\u007f]/.test(value)) {
       refuse("Response contains an invalid header value.");
     }
     if (byteLength(value) > MAX_PASTED_HEADER_VALUE_BYTES) {
