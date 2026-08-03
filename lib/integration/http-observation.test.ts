@@ -107,8 +107,11 @@ describe("HTTP observation integration", () => {
       },
     });
     expect(response.acquisition).toMatchObject({
-      requestedUrl: "https://pasted-response.invalid/",
-      finalUrl: "https://pasted-response.invalid/",
+      provenance: "pasted-response",
+      scope: {
+        requestedUrl: "https://pasted-response.invalid/",
+        finalUrl: "https://pasted-response.invalid/",
+      },
     });
   });
 
