@@ -97,9 +97,7 @@ function requestPinned(
   const requestModule = url.protocol === "https:" ? https : http;
 
   return new Promise((resolve, reject) => {
-    const request = requestModule.request(
-      url,
-      {
+    const requestOptions: RequestOptions & { autoSelectFamily: boolean } = {
         method: "GET",
         headers: {
           "user-agent": SCANNER_USER_AGENT,
@@ -110,7 +108,10 @@ function requestPinned(
         lookup: createPinnedLookup(pinned),
         autoSelectFamily: false,
         agent: false,
-      },
+      };
+    const request = requestModule.request(
+      url,
+      requestOptions,
       (response) => {
         const contentEncoding = response.headers["content-encoding"];
         if (contentEncoding && contentEncoding !== "identity") {
