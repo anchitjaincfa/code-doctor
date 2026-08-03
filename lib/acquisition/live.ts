@@ -193,14 +193,12 @@ function requestPinned(
   const requestModule = url.protocol === "https:" ? https : http;
 
   return new Promise((resolve, reject) => {
-    let request: ClientRequest | undefined;
     let responseRef: IncomingMessage | undefined;
-    let absoluteTimer: ReturnType<typeof setTimeout> | undefined;
     let settled = false;
 
     const clearTimers = (): void => {
-      if (absoluteTimer) clearTimeout(absoluteTimer);
-      request?.setTimeout(0);
+      clearTimeout(absoluteTimer);
+      request.setTimeout(0);
     };
     const fail = (error: unknown): void => {
       if (settled) return;
@@ -208,7 +206,7 @@ function requestPinned(
       clearTimers();
       const failure = normalizeRequestError(error);
       responseRef?.destroy(failure);
-      request?.destroy(failure);
+      request.destroy(failure);
       reject(failure);
     };
     const succeed = (response: OneResponse): void => {
@@ -231,7 +229,7 @@ function requestPinned(
       agent: false,
     };
 
-    request = requestModule.request(
+    const request = requestModule.request(
       url,
       requestOptions,
       (response) => {
@@ -279,7 +277,7 @@ function requestPinned(
 
     const deadlineFailure = (): AcquisitionFailure =>
       new AcquisitionFailure("TIME_BUDGET_EXCEEDED", "Acquisition time budget exhausted.", "INCONCLUSIVE");
-    absoluteTimer = setTimeout(() => fail(deadlineFailure()), timeoutMs);
+    const absoluteTimer = setTimeout(() => fail(deadlineFailure()), timeoutMs);
     request.setTimeout(timeoutMs, () => fail(deadlineFailure()));
     request.on("error", fail);
     request.end();
