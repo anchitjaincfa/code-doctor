@@ -37,6 +37,7 @@ describe("observation API routes", () => {
       },
       catalog: { version: "1.0", size: 22 },
       result: {
+        complete: true,
         bounded: true,
         coverage: { catalogSize: 22 },
         trust: {

@@ -27,6 +27,7 @@ function liveCapture(overrides: Partial<CapturedResponse> = {}): CapturedRespons
       "x-content-type-options": ["nosniff"],
       "referrer-policy": ["no-referrer"],
       "permissions-policy": ["camera=(), microphone=()"],
+      "content-length": ["31"],
     },
     body: "<html><body>range</body></html>",
     observedAt,
@@ -104,7 +105,25 @@ describe("HTTP observation integration", () => {
         authorizationRecord: "committed-live-target:code-doctor-range.vercel.app:443",
       },
     });
-    expect(response.acquisition.provenance).toBe("allowlisted-live");
+    expect(response.result.complete).toBe(true);
+  });
+
+  it("keeps a live body inconclusive when transport completeness is not provable", async () => {
+    const complete = liveCapture();
+    const headers = Object.fromEntries(
+      Object.entries(complete.headers).filter(([name]) => name !== "content-length"),
+    );
+    const captureLive = vi.fn(async () => liveCapture({ headers }));
+    const response = await runLiveHttpObservation(allowlistedUrl, {
+      now,
+      idFactory: () => "unknown-completeness",
+      captureLive,
+    });
+
+    expect(response.run.state).toBe("INCONCLUSIVE");
+    expect(response.result.complete).toBe(false);
+    expect(response.result.claims.some((claim) => claim.state === "NOT_OBSERVED")).toBe(false);
+    expect(response.result.headline).toContain("did not complete");
   });
 
   it("refuses an arbitrary live target before capture and before a run exists", async () => {

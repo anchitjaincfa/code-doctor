@@ -88,6 +88,7 @@ export interface ObservationSuccess {
   };
   readonly result: {
     readonly headline: string;
+    readonly complete: boolean;
     readonly bounded: true;
     readonly inputBytes: number;
     readonly claims: readonly RenderableClaim[];
@@ -136,15 +137,13 @@ function failExecutingRun(
   return new ObservationRunFailure(failed, error);
 }
 
-function assertCompleteCapture(capture: CapturedResponse): void {
+function captureIsComplete(capture: CapturedResponse): boolean {
   const partial = capture as CapturedResponse & {
     readonly truncated?: boolean;
     readonly observationComplete?: boolean;
   };
   const bodyBytes = Buffer.byteLength(capture.body, "utf8");
   const invalid =
-    partial.truncated === true ||
-    partial.observationComplete === false ||
     !Number.isInteger(capture.status) ||
     capture.status < 100 ||
     capture.status > 599 ||
@@ -155,16 +154,34 @@ function assertCompleteCapture(capture: CapturedResponse): void {
   if (invalid) {
     throw new AcquisitionFailure(
       "RESPONSE_INVALID",
-      "Acquisition did not produce a complete response observation.",
+      "Acquisition did not produce a structurally valid response observation.",
       "INCONCLUSIVE",
     );
   }
+  if (partial.truncated === true || partial.observationComplete === false) {
+    throw new AcquisitionFailure(
+      "RESPONSE_INVALID",
+      "Acquisition reported an incomplete response observation.",
+      "INCONCLUSIVE",
+    );
+  }
+  if (capture.provenance === "pasted-response" || partial.observationComplete === true) {
+    return true;
+  }
+
+  if ([204, 205, 304].includes(capture.status)) return bodyBytes === 0;
+  const contentLength = capture.headers["content-length"];
+  if (contentLength?.length !== 1 || !/^(?:0|[1-9]\d*)$/.test(contentLength[0])) {
+    return false;
+  }
+  const declaredBytes = Number(contentLength[0]);
+  return Number.isSafeInteger(declaredBytes) && declaredBytes === bodyBytes;
 }
 
 export function capturedResponseToHttpObservation(
   capture: CapturedResponse,
 ): HttpObservationInput {
-  assertCompleteCapture(capture);
+  const observationComplete = captureIsComplete(capture);
   return Object.freeze({
     initialUrl: capture.requestedUrl,
     finalUrl: capture.finalUrl,
@@ -172,7 +189,7 @@ export function capturedResponseToHttpObservation(
     headers: capture.headers,
     html: capture.body,
     bodyAvailable: true,
-    observationComplete: true,
+    observationComplete,
     truncated: false,
     observedAt: capture.observedAt,
   });
@@ -223,7 +240,6 @@ function completeSuccessfulCapture(
   capture: CapturedResponse,
   dependencies: ObservationOrchestratorDependencies,
 ): ObservationSuccess {
-  assertCompleteCapture(capture);
   const input = capturedResponseToHttpObservation(capture);
   const analysis = (dependencies.analyze ?? analyzeHttpObservation)(input);
   const terminalState = analysisCompletedEveryPassiveCheck(analysis)
@@ -248,6 +264,7 @@ function completeSuccessfulCapture(
     }),
     result: Object.freeze({
       headline: deriveResultHeadline(terminalRun, claims),
+      complete: terminalRun.state === "COMPLETED",
       bounded: true,
       inputBytes: analysis.inputBytes,
       claims: renderableClaims,
