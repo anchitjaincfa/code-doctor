@@ -21,7 +21,7 @@ const evidence = {
 const completeResponse = {
   ok: true,
   run: {
-    subject: "pasted-response.invalid",
+    subject: "user-supplied-response",
     state: "COMPLETED",
     stateChangedAt: "2026-08-03T12:00:00.000Z",
     provenance: { kind: "REAL", acquisition: "USER_SUPPLIED" },
