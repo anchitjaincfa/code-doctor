@@ -10,6 +10,7 @@ export interface RealProvenance {
   readonly kind: "REAL";
   readonly acquisition: "USER_SUPPLIED" | "AUTHORIZED_RANGE" | "PROVED_DOMAIN";
   readonly authorizationRecord: string;
+  readonly authorizedSubject: string;
 }
 
 export interface IllustrativeProvenance {
@@ -70,6 +71,7 @@ export interface Suppression {
 export interface Claim {
   readonly checkId: CatalogCheckId;
   readonly state: ClaimState;
+  readonly provenanceKind: Provenance["kind"];
   readonly evidence: readonly Evidence[];
   readonly limitation?: string;
   readonly applicabilityEvidence?: ApplicabilityEvidence;
