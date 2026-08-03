@@ -4,6 +4,7 @@ import {
   claimFromObservation,
   computeCoverage,
   containsForbiddenResultClaim,
+  createIllustrativeEvidence,
   createIllustrativeRun,
   createRealEvidence,
   createRealRun,
@@ -113,6 +114,50 @@ describe("trust kernel", () => {
         createdAt: at,
       }),
     ).toThrow(/illustrative only/);
+
+    let tourExecuting = transitionRun(tour, "AUTHORIZED", at);
+    tourExecuting = transitionRun(tourExecuting, "BUDGETED", at);
+    tourExecuting = transitionRun(tourExecuting, "EXECUTING", at);
+    expect(() =>
+      claimFromObservation(tourExecuting, {
+        checkId: "HSTS",
+        outcome: "CONDITION_OBSERVED",
+        classification: "INDICATED",
+        evidence: [evidence()],
+      }),
+    ).toThrow(/provenance/);
+
+    const tourEvidence = createIllustrativeEvidence({
+      summary: "Illustrative condition.",
+      recipe: { source: "RUN_RECORD", selector: "tour", transformation: "Fixed fixture" },
+      observedAt: at,
+      expiresAt: expires,
+    });
+    const tourClaim = claimFromObservation(tourExecuting, {
+      checkId: "HSTS",
+      outcome: "CONDITION_OBSERVED",
+      classification: "INDICATED",
+      evidence: [tourEvidence],
+    });
+    const realClaim = claimFromObservation(executing(), {
+      checkId: "TLS_TRANSPORT",
+      outcome: "CONDITION_OBSERVED",
+      classification: "INDICATED",
+      evidence: [evidence()],
+    });
+    expect(() =>
+      computeCoverage(
+        [realClaim, tourClaim],
+        [getCatalogCheck("TLS_TRANSPORT"), getCatalogCheck("HSTS")],
+      ),
+    ).toThrow(/cannot share coverage/);
+    expect(() =>
+      claimFromObservation(planned(), {
+        checkId: "HSTS",
+        outcome: "INCONCLUSIVE",
+        limitation: "No acquisition began.",
+      }),
+    ).toThrow(/cannot produce claims/);
   });
 
   it("treats freshness as orthogonal and never renders a null headline for incomplete work", () => {
