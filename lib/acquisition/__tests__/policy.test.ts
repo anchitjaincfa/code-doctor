@@ -135,6 +135,8 @@ const nonPublicAddresses = [
   "fd00::1",
   "ff02::1",
   "2001:db8::1",
+  "3fff::1",
+  "3fff:0fff:ffff::1",
   "64:ff9b::1",
 ] as const;
 
@@ -143,7 +145,7 @@ describe("resolved address policy", () => {
     expect(isPublicAddress(address)).toBe(false);
   });
 
-  it.each(["1.1.1.1", "8.8.8.8", "93.184.216.34", "2606:4700:4700::1111"])(
+  it.each(["1.1.1.1", "8.8.8.8", "93.184.216.34", "2606:4700:4700::1111", "3fff:1000::1"])(
     "accepts global address %s",
     (address) => expect(isPublicAddress(address)).toBe(true),
   );
@@ -155,6 +157,16 @@ describe("resolved address policy", () => {
         { address: "127.0.0.1", family: 4 },
       ]),
     ).toThrowError(expect.objectContaining({ code: "ADDRESS_NOT_PUBLIC" }));
+  });
+
+  it.each([
+    { address: "93.184.216.34", family: 6 as const },
+    { address: "2606:4700:4700::1111", family: 4 as const },
+    { address: "not-an-address", family: 4 as const },
+  ])("refuses an invalid or family-mismatched resolver answer %#", (entry) => {
+    expect(() => selectPinnedAddress([entry])).toThrowError(
+      expect.objectContaining({ code: "ADDRESS_NOT_PUBLIC", disposition: "REFUSED" }),
+    );
   });
 });
 
@@ -170,10 +182,22 @@ describe("pasted response capture", () => {
       new Date("2026-08-03T01:02:03.000Z"),
     );
     const observation = toPassiveObservation(capture);
-    expect(capture.headers).toEqual({ "content-type": ["text/html"], "x-test": ["one", "two"] });
+    expect(Object.entries(capture.headers)).toEqual([
+      ["content-type", ["text/html"]],
+      ["x-test", ["one", "two"]],
+    ]);
+    expect(Object.getPrototypeOf(capture.headers)).toBeNull();
+    expect(Object.isFrozen(capture.headers)).toBe(true);
     expect(observation.scope.headerNames).toEqual(["content-type", "x-test"]);
     expect(JSON.stringify(observation)).not.toContain("customer text");
     expect(observation.provenance).toBe("pasted-response");
+  });
+
+  it("handles prototype-shaped header names without creating a prototype", () => {
+    const input = Object.fromEntries([["__proto__", "one"], ["constructor", "two"]]);
+    const headers = normalizeHeaders(input);
+    expect(Object.getPrototypeOf(headers)).toBeNull();
+    expect(Object.entries(headers)).toEqual([["__proto__", ["one"]], ["constructor", ["two"]]]);
   });
 
   it("rejects header injection", () => {

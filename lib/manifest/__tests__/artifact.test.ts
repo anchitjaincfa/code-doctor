@@ -6,7 +6,6 @@ import {
   mintShareableArtifact,
   proveDomainControl,
   publicKeyFingerprint,
-  signArtifact,
   verifyArtifact,
   type ArtifactManifest,
   type DomainControlProof,
@@ -22,7 +21,7 @@ const hmacSecret = "0123456789abcdef0123456789abcdef";
 const pair = generateKeyPairSync("ed25519");
 const privateKeyPkcs8Base64 = pair.privateKey.export({ format: "der", type: "pkcs8" }).toString("base64");
 const publicKeySpkiBase64 = pair.publicKey.export({ format: "der", type: "spki" }).toString("base64");
-const signing = { kid: "launch-2026-08", privateKeyPkcs8Base64 };
+const signing = { kid: "launch-2026-08", privateKeyPkcs8Base64, domainProofHmacSecret: hmacSecret };
 const keyHistory: VerificationKeyHistory = {
   version: 1,
   revocationSupported: false,
@@ -44,6 +43,15 @@ function manifest(proof?: DomainControlProof, expiresAt = artifactExpiry): Artif
     subject: { hostname: "customer.example.com", ...(proof ? { authorization: proof } : {}) },
     observation: { provenance: "allowlisted-live", status: 200, headerNames: ["content-type"] },
   };
+}
+
+function adapterFor(proof: DomainControlProof): WellKnownAdapter {
+  return async (url) => ({
+    status: 200,
+    body: proof.challenge,
+    finalUrl: url,
+    contentType: "text/plain",
+  });
 }
 
 async function makeProof(): Promise<{ proof: DomainControlProof; adapter: ReturnType<typeof vi.fn<WellKnownAdapter>> }> {
@@ -97,6 +105,17 @@ describe("domain proof publication gate", () => {
       signing,
       async (url) => ({ status: 200, body: `${proof.challenge}\n`, finalUrl: url }),
     )).rejects.toThrow("re-observed");
+
+    const uppercase = structuredClone(manifest(proof)) as unknown as {
+      subject: { hostname: string; authorization: DomainControlProof };
+    };
+    uppercase.subject.hostname = "CUSTOMER.EXAMPLE.COM";
+    await expect(mintShareableArtifact(uppercase as unknown as ArtifactManifest, signing, adapterFor(proof)))
+      .rejects.toMatchObject({ code: "DOMAIN_PROOF_REQUIRED" });
+
+    const overlongProof = { ...proof, expiresAt: "2026-08-03T02:00:00.000Z" };
+    await expect(mintShareableArtifact(manifest(overlongProof), signing, adapterFor(overlongProof)))
+      .rejects.toMatchObject({ code: "DOMAIN_PROOF_REQUIRED" });
   });
 });
 
@@ -154,14 +173,30 @@ describe("signed artifact verification", () => {
     expect(result.signatureAndKey.status).toBe("FAIL");
   });
 
-  it("marks expired and over-seven-day records stale without changing signature status", async () => {
-    const { proof } = await makeProof();
-    const shortArtifact = signArtifact(manifest(proof, "2026-08-03T01:05:00.000Z"), signing);
+  it("marks expired and over-seven-day records stale", async () => {
+    const { proof, adapter } = await makeProof();
+    const shortArtifact = await mintShareableArtifact(
+      manifest(proof, "2026-08-03T01:05:00.000Z"),
+      signing,
+      adapter,
+    );
     const expired = verifyArtifact(shortArtifact, keyHistory, new Date("2026-08-03T01:06:00.000Z"));
     expect(expired.freshness.status).toBe("FAIL");
     expect(expired.signatureAndKey.status).toBe("PASS");
 
-    const tooLong = signArtifact(manifest(proof, "2026-08-10T01:00:00.001Z"), signing);
+    const tooLong = structuredClone(shortArtifact) as unknown as {
+      manifest: { expiresAt: string };
+    };
+    tooLong.manifest.expiresAt = "2026-08-10T01:00:00.001Z";
     expect(verifyArtifact(tooLong, keyHistory, issued).freshness.status).toBe("FAIL");
+  });
+
+  it("binds the signature to key id and artifact context", async () => {
+    const { proof, adapter } = await makeProof();
+    const artifact = await mintShareableArtifact(manifest(proof), signing, adapter);
+    const changedKid = structuredClone(artifact) as unknown as { signature: { kid: string } };
+    changedKid.signature.kid = "different-key";
+    expect(verifyArtifact(changedKid, keyHistory, new Date("2026-08-04T01:00:00.000Z")).signatureAndKey.status)
+      .toBe("INCONCLUSIVE");
   });
 });

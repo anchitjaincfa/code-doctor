@@ -1,7 +1,8 @@
-import { createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
+import { createPrivateKey, createPublicKey, sign, timingSafeEqual, verify } from "node:crypto";
 import { canonicalize, sha256Hex, type JcsValue } from "./canonical";
 import {
   assertShareablePublicationAllowed,
+  createDomainChallenge,
   verifyWellKnownChallenge,
   type DomainControlProof,
   type WellKnownAdapter,
@@ -13,6 +14,7 @@ import {
 } from "./keys";
 
 export const MAX_ARTIFACT_AGE_MS = 7 * 24 * 60 * 60 * 1_000;
+const SIGNATURE_CONTEXT = "code-doctor-artifact-v1";
 
 export interface ArtifactManifest {
   readonly schemaVersion: 1;
@@ -37,6 +39,12 @@ export interface SignedArtifact<TManifest extends ArtifactManifest = ArtifactMan
     readonly kid: string;
     readonly value: string;
   };
+}
+
+export interface SigningConfiguration {
+  readonly kid: string;
+  readonly privateKeyPkcs8Base64: string;
+  readonly domainProofHmacSecret: string;
 }
 
 export interface VerificationVerdict {
@@ -64,9 +72,13 @@ function keyCoversInstant(key: VerificationKeyRecord, issuedAt: number): boolean
   return notBefore !== null && issuedAt >= notBefore && (!key.notAfter || (notAfter !== null && issuedAt <= notAfter));
 }
 
-export function signArtifact<TManifest extends ArtifactManifest>(
+function signatureInput(manifest: unknown, kid: string, algorithm: "Ed25519"): string {
+  return canonicalize({ context: SIGNATURE_CONTEXT, kid, algorithm, manifest });
+}
+
+function signAuthorizedArtifact<TManifest extends ArtifactManifest>(
   manifest: TManifest,
-  configuration: { readonly kid: string; readonly privateKeyPkcs8Base64: string },
+  configuration: SigningConfiguration,
 ): SignedArtifact<TManifest> {
   const canonical = canonicalize(manifest);
   const key = createPrivateKey({
@@ -80,14 +92,18 @@ export function signArtifact<TManifest extends ArtifactManifest>(
     signature: {
       algorithm: "Ed25519",
       kid: configuration.kid,
-      value: sign(null, Buffer.from(canonical, "utf8"), key).toString("base64url"),
+      value: sign(
+        null,
+        Buffer.from(signatureInput(manifest, configuration.kid, "Ed25519"), "utf8"),
+        key,
+      ).toString("base64url"),
     },
   };
 }
 
 export async function mintShareableArtifact<TManifest extends ArtifactManifest>(
   manifest: TManifest,
-  configuration: { readonly kid: string; readonly privateKeyPkcs8Base64: string },
+  configuration: SigningConfiguration,
   proofAdapter: WellKnownAdapter,
 ): Promise<SignedArtifact<TManifest>> {
   const issuedAt = parseExactInstant(manifest.issuedAt);
@@ -97,15 +113,26 @@ export async function mintShareableArtifact<TManifest extends ArtifactManifest>(
   }
   const proof = manifest.subject.authorization;
   assertShareablePublicationAllowed(manifest.subject.hostname, proof, manifest.issuedAt);
+  const expectedChallenge = createDomainChallenge({
+    hostname: proof.hostname,
+    nonce: proof.nonce,
+    expiresAt: proof.expiresAt,
+    hmacSecret: configuration.domainProofHmacSecret,
+  });
+  const supplied = Buffer.from(proof.challenge);
+  const expected = Buffer.from(expectedChallenge);
+  if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+    throw new TypeError("Domain proof challenge is not authentic for this issuer.");
+  }
   const reverified = await verifyWellKnownChallenge({
     hostname: manifest.subject.hostname,
-    expectedChallenge: proof.challenge,
+    expectedChallenge,
     adapter: proofAdapter,
   });
   if (!reverified) {
     throw new TypeError("Domain proof must be re-observed at the exact well-known URL during publication.");
   }
-  return signArtifact(manifest, configuration);
+  return signAuthorizedArtifact(manifest, configuration);
 }
 
 function inspectSubjectAuthorization(manifest: Record<string, unknown>): VerificationVerdict {
@@ -125,7 +152,10 @@ function inspectSubjectAuthorization(manifest: Record<string, unknown>): Verific
       proof as unknown as DomainControlProof,
       String(manifest.issuedAt ?? ""),
     );
-    return { status: "PASS", reason: "Signed artifact records exact-subject proof valid when it was issued." };
+    return {
+      status: "PASS",
+      reason: "Issuer attests that exact-subject proof was valid at issuance; independent HMAC recheck requires the issuer secret.",
+    };
   } catch {
     return { status: "FAIL", reason: "Subject proof is absent, mismatched, malformed, or not valid at issuance." };
   }
@@ -160,17 +190,26 @@ export function verifyArtifact(
     integrityRecord.algorithm === "SHA-256" &&
     typeof integrityRecord.digest === "string" &&
     expectedDigest === integrityRecord.digest
-      ? { status: "PASS", reason: "Manifest canonical bytes match the declared SHA-256 digest." }
+      ? {
+          status: "PASS",
+          reason: "Manifest matches its declared digest. This is self-consistency only; rely on signatureAndKey for origin.",
+        }
       : fail("Manifest structure or SHA-256 digest does not match.");
 
   let signatureAndKey: VerificationVerdict;
   const key = keyHistory.keys.find((candidate) => candidate.kid === signatureRecord.kid);
   const issuedAt = parseExactInstant(manifest.issuedAt);
-  if (!canonical || signatureRecord.algorithm !== "Ed25519" || typeof signatureRecord.value !== "string") {
+  if (
+    !canonical ||
+    signatureRecord.algorithm !== "Ed25519" ||
+    typeof signatureRecord.kid !== "string" ||
+    typeof signatureRecord.value !== "string"
+  ) {
     signatureAndKey = fail("Signature envelope is malformed.");
   } else if (!key) {
     signatureAndKey = { status: "INCONCLUSIVE", reason: "Signing key is not present in the supplied key history." };
   } else if (
+    key.algorithm !== "Ed25519" ||
     issuedAt === null ||
     !keyCoversInstant(key, issuedAt) ||
     publicKeyFingerprint(key.publicKeySpkiBase64) !== key.fingerprintSha256
@@ -183,13 +222,13 @@ export function verifyArtifact(
         format: "der",
         type: "spki",
       });
-      signatureAndKey = verify(
+      signatureAndKey = publicKey.asymmetricKeyType === "ed25519" && verify(
         null,
-        Buffer.from(canonical, "utf8"),
+        Buffer.from(signatureInput(manifest, signatureRecord.kid, "Ed25519"), "utf8"),
         publicKey,
         Buffer.from(signatureRecord.value, "base64url"),
       )
-        ? { status: "PASS", reason: "Ed25519 signature matches a historically valid key." }
+        ? { status: "PASS", reason: "Context-bound Ed25519 signature matches a historically valid key." }
         : fail("Ed25519 signature does not match.");
     } catch {
       signatureAndKey = fail("Signing key or signature could not be decoded.");
@@ -207,11 +246,14 @@ export function verifyArtifact(
       ? { status: "PASS", reason: "Artifact is within its signed seven-day-or-shorter validity window." }
       : fail("Artifact is premature, expired, malformed, or exceeds the seven-day validity limit.");
 
+  const schemaValid = manifest.schemaVersion === 1;
   return {
-    integrity,
-    signatureAndKey,
+    integrity: schemaValid ? integrity : fail("Unsupported artifact schema version."),
+    signatureAndKey: schemaValid ? signatureAndKey : fail("Unsupported artifact schema version."),
     freshness,
-    subjectAuthorization: inspectSubjectAuthorization(manifest),
+    subjectAuthorization: schemaValid
+      ? inspectSubjectAuthorization(manifest)
+      : fail("Unsupported artifact schema version."),
     caveat: "A valid signature proves artifact origin and integrity, not application security. Revocation is not supported.",
   };
 }

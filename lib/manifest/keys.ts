@@ -33,11 +33,18 @@ export function loadVerificationKeyHistory(environment: NodeJS.ProcessEnv = proc
     return { version: 1, keys: [], revocationSupported: false };
   }
 
+  let fingerprintSha256: string;
+  try {
+    fingerprintSha256 = publicKeyFingerprint(publicKey);
+  } catch {
+    return { version: 1, keys: [], revocationSupported: false };
+  }
+
   const record: VerificationKeyRecord = {
     kid,
     algorithm: "Ed25519",
     publicKeySpkiBase64: publicKey,
-    fingerprintSha256: publicKeyFingerprint(publicKey),
+    fingerprintSha256,
     notBefore,
     ...(environment.CODE_DOCTOR_SIGNING_KEY_NOT_AFTER
       ? { notAfter: environment.CODE_DOCTOR_SIGNING_KEY_NOT_AFTER }
@@ -49,11 +56,13 @@ export function loadVerificationKeyHistory(environment: NodeJS.ProcessEnv = proc
 export function loadSigningConfiguration(environment: NodeJS.ProcessEnv = process.env): {
   readonly kid: string;
   readonly privateKeyPkcs8Base64: string;
+  readonly domainProofHmacSecret: string;
 } {
   const kid = environment.CODE_DOCTOR_SIGNING_KEY_ID;
   const privateKeyPkcs8Base64 = environment.CODE_DOCTOR_ED25519_PRIVATE_KEY_PKCS8_BASE64;
-  if (!kid || !privateKeyPkcs8Base64) {
+  const domainProofHmacSecret = environment.CODE_DOCTOR_DOMAIN_PROOF_HMAC_SECRET;
+  if (!kid || !privateKeyPkcs8Base64 || !domainProofHmacSecret) {
     throw new Error("Signing is unavailable: server-side Ed25519 key configuration is incomplete.");
   }
-  return { kid, privateKeyPkcs8Base64 };
+  return { kid, privateKeyPkcs8Base64, domainProofHmacSecret };
 }

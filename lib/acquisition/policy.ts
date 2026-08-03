@@ -163,7 +163,10 @@ export function isPublicAddress(address: string): boolean {
   const [first, second] = v6;
   // Launch transport intentionally accepts only global-unicast 2000::/3.
   if (first < 0x2000 || first > 0x3fff) return false;
+  if (first === 0x2002) return false; // 6to4 can tunnel special-use IPv4.
+  if (first === 0x2001 && second <= 0x01ff) return false; // Teredo, ORCHID, and protocol assignments.
   if (first === 0x2001 && second === 0x0db8) return false;
+  if (first === 0x3fff && second <= 0x0fff) return false; // RFC 9637 documentation prefix 3fff::/20.
   return true;
 }
 
@@ -176,10 +179,19 @@ export function selectPinnedAddress(addresses: readonly ResolvedAddress[]): Reso
   if (addresses.length === 0) {
     throw new AcquisitionFailure("DNS_FAILED", "Target did not resolve to an address.", "INCONCLUSIVE");
   }
-  if (addresses.some((entry) => !isPublicAddress(entry.address))) {
+  if (
+    addresses.some((entry) => {
+      const actualFamily = isIP(entry.address);
+      return (
+        (actualFamily !== 4 && actualFamily !== 6) ||
+        actualFamily !== entry.family ||
+        !isPublicAddress(entry.address)
+      );
+    })
+  ) {
     throw new AcquisitionFailure(
       "ADDRESS_NOT_PUBLIC",
-      "Target resolution included a non-public or special-use address.",
+      "Target resolution included an invalid, family-mismatched, non-public, or special-use address.",
       "REFUSED",
     );
   }

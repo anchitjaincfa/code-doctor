@@ -13,7 +13,7 @@ export function normalizeHeaders(input: HeaderInput): Readonly<Record<string, re
     throw new AcquisitionFailure("INVALID_INPUT", "Too many response headers.", "REFUSED");
   }
 
-  const normalized: Record<string, string[]> = {};
+  const normalized = new Map<string, string[]>();
   for (const [rawName, rawValues] of entries) {
     const name = rawName.trim().toLowerCase();
     if (!/^[!#$%&'*+\-.^_`|~0-9a-z]+$/.test(name)) {
@@ -29,15 +29,22 @@ export function normalizeHeaders(input: HeaderInput): Readonly<Record<string, re
       if (Buffer.byteLength(value, "utf8") > MAX_HEADER_VALUE_BYTES) {
         throw new AcquisitionFailure("INVALID_INPUT", "Response header value exceeds its byte budget.", "REFUSED");
       }
-      (normalized[name] ??= []).push(value);
+      const bucket = normalized.get(name) ?? [];
+      bucket.push(value);
+      normalized.set(name, bucket);
     }
   }
 
-  return Object.fromEntries(
-    Object.entries(normalized)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([name, values]) => [name, Object.freeze(values)]),
-  );
+  const output: Record<string, readonly string[]> = Object.create(null);
+  for (const [name, values] of [...normalized.entries()].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
+    Object.defineProperty(output, name, {
+      value: Object.freeze([...values]),
+      enumerable: true,
+      configurable: false,
+      writable: false,
+    });
+  }
+  return Object.freeze(output);
 }
 
 export interface PastedResponseInput {
