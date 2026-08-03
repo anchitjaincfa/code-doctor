@@ -26,7 +26,7 @@ export interface WellKnownResponse {
 export type WellKnownAdapter = (url: string) => Promise<WellKnownResponse>;
 
 function normalizeHostname(raw: string): string {
-  if (raw.includes("/") || raw.includes("@") || raw.includes(":")) {
+  if (raw.includes("/") || raw.includes("@") || raw.includes(":") || raw.includes("#") || raw.includes("?")) {
     throw new AcquisitionFailure("INVALID_INPUT", "Domain proof requires a bare DNS hostname.", "REFUSED");
   }
   return normalizeTarget(`https://${raw}/`).hostname;
@@ -116,6 +116,9 @@ export function assertShareablePublicationAllowed(
 ): asserts proof is DomainControlProof {
   const normalized = normalizeHostname(hostname);
   const publicationTime = parseTimestamp(publicationAt);
+  if (hostname !== normalized) {
+    throw new AcquisitionFailure("DOMAIN_PROOF_REQUIRED", "Subject hostname must already be normalized ASCII.", "REFUSED");
+  }
   if (
     !proof ||
     proof.method !== "WELL_KNOWN_HMAC_V1" ||
@@ -123,7 +126,8 @@ export function assertShareablePublicationAllowed(
     proof.verificationUrl !== domainVerificationUrl(normalized) ||
     parseTimestamp(proof.verifiedAt) > publicationTime ||
     parseTimestamp(proof.expiresAt) < publicationTime ||
-    parseTimestamp(proof.verifiedAt) >= parseTimestamp(proof.expiresAt)
+    parseTimestamp(proof.verifiedAt) >= parseTimestamp(proof.expiresAt) ||
+    parseTimestamp(proof.expiresAt) - parseTimestamp(proof.verifiedAt) > MAX_CHALLENGE_LIFETIME_MS
   ) {
     throw new AcquisitionFailure(
       "DOMAIN_PROOF_REQUIRED",

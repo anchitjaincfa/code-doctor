@@ -45,10 +45,10 @@ export class BudgetLedger {
 
   addBytes(count: number): void {
     this.checkTime();
-    this.bytes += count;
-    if (!Number.isSafeInteger(count) || count < 0 || this.bytes > this.limits.maxBytes) {
+    if (!Number.isSafeInteger(count) || count < 0 || this.bytes + count > this.limits.maxBytes) {
       throw new AcquisitionFailure("BYTE_LIMIT_EXCEEDED", "Decoded response byte budget exhausted.", "INCONCLUSIVE");
     }
+    this.bytes += count;
   }
 
   checkTime(): void {

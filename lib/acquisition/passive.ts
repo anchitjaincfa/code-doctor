@@ -13,7 +13,7 @@ export function normalizeHeaders(input: HeaderInput): Readonly<Record<string, re
     throw new AcquisitionFailure("INVALID_INPUT", "Too many response headers.", "REFUSED");
   }
 
-  const normalized: Record<string, string[]> = {};
+  const normalized = new Map<string, string[]>();
   for (const [rawName, rawValues] of entries) {
     const name = rawName.trim().toLowerCase();
     if (!/^[!#$%&'*+\-.^_`|~0-9a-z]+$/.test(name)) {
@@ -29,7 +29,7 @@ export function normalizeHeaders(input: HeaderInput): Readonly<Record<string, re
       if (Buffer.byteLength(value, "utf8") > MAX_HEADER_VALUE_BYTES) {
         throw new AcquisitionFailure("INVALID_INPUT", "Response header value exceeds its byte budget.", "REFUSED");
       }
-      (normalized[name] ??= []).push(value);
+      const bucket = normalized.get(name) ?? [];\n      bucket.push(value);\n      normalized.set(name, bucket);
     }
   }
 

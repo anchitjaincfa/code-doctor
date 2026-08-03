@@ -20,6 +20,7 @@ export interface LiveCaptureDependencies {
   readonly allowlist?: readonly CommittedTarget[];
   readonly budgets?: AcquisitionBudgets;
   readonly clock?: () => number;
+  readonly now?: () => Date;
 }
 
 async function defaultResolve(hostname: string): Promise<readonly ResolvedAddress[]> {
@@ -28,6 +29,28 @@ async function defaultResolve(hostname: string): Promise<readonly ResolvedAddres
   if (v4.status === "fulfilled") addresses.push(...v4.value.map((address) => ({ address, family: 4 as const })));
   if (v6.status === "fulfilled") addresses.push(...v6.value.map((address) => ({ address, family: 6 as const })));
   return addresses;
+}
+
+async function resolveWithinBudget(
+  hostname: string,
+  resolver: (hostname: string) => Promise<readonly ResolvedAddress[]>,
+  ledger: BudgetLedger,
+): Promise<readonly ResolvedAddress[]> {
+  ledger.checkTime();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      resolver(hostname),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new AcquisitionFailure("TIME_BUDGET_EXCEEDED", "DNS resolution exceeded the acquisition budget.", "INCONCLUSIVE")),
+          ledger.remainingMs(),
+        );
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 function headersFromNode(headers: IncomingHttpHeaders): Record<string, string | readonly string[]> {
@@ -44,20 +67,34 @@ interface OneResponse {
   readonly body: string;
 }
 
+type PinnedLookupCallback = (
+  error: NodeJS.ErrnoException | null,
+  address: string | readonly { address: string; family: number }[],
+  family?: number,
+) => void;
+
+function createPinnedLookup(pinned: ResolvedAddress): NonNullable<RequestOptions["lookup"]> {
+  return ((
+    _hostname: string,
+    options: { readonly all?: boolean } | undefined,
+    callback: PinnedLookupCallback,
+  ) => {
+    if (options?.all) {
+      callback(null, [{ address: pinned.address, family: pinned.family }]);
+      return;
+    }
+    callback(null, pinned.address, pinned.family);
+  }) as NonNullable<RequestOptions["lookup"]>;
+}
+
 function requestPinned(
   url: URL,
   pinned: ResolvedAddress,
   ledger: BudgetLedger,
 ): Promise<OneResponse> {
   ledger.beginRequest();
+  const timeoutMs = ledger.remainingMs();
   const requestModule = url.protocol === "https:" ? https : http;
-  const lookup: NonNullable<RequestOptions["lookup"]> = ((
-    _hostname: string,
-    _options: unknown,
-    callback: (error: NodeJS.ErrnoException | null, address: string, family: number) => void,
-  ) => {
-    callback(null, pinned.address, pinned.family);
-  }) as NonNullable<RequestOptions["lookup"]>;
 
   return new Promise((resolve, reject) => {
     const request = requestModule.request(
@@ -70,14 +107,17 @@ function requestPinned(
           "accept-encoding": "identity",
           connection: "close",
         },
-        lookup,
+        lookup: createPinnedLookup(pinned),
+        autoSelectFamily: false,
         agent: false,
       },
       (response) => {
         const contentEncoding = response.headers["content-encoding"];
         if (contentEncoding && contentEncoding !== "identity") {
-          response.resume();
-          reject(new AcquisitionFailure("RESPONSE_INVALID", "Compressed live responses are refused.", "INCONCLUSIVE"));
+          const failure = new AcquisitionFailure("RESPONSE_INVALID", "Compressed live responses are refused.", "INCONCLUSIVE");
+          response.destroy(failure);
+          request.destroy(failure);
+          reject(failure);
           return;
         }
 
@@ -88,7 +128,10 @@ function requestPinned(
             ledger.addBytes(bytes.length);
             chunks.push(bytes);
           } catch (error) {
-            response.destroy(error as Error);
+            const failure = error instanceof Error ? error : new Error("Response budget failed.");
+            response.destroy(failure);
+            request.destroy(failure);
+            reject(failure);
           }
         });
         response.on("end", () => {
@@ -100,20 +143,26 @@ function requestPinned(
               body: Buffer.concat(chunks).toString("utf8"),
             });
           } catch (error) {
-            reject(error);
+            reject(
+              error instanceof AcquisitionFailure
+                ? new AcquisitionFailure("RESPONSE_INVALID", error.message, "INCONCLUSIVE", error)
+                : error,
+            );
           }
         });
         response.on("error", reject);
       },
     );
 
-    request.setTimeout(ledger.remainingMs(), () => {
+    request.setTimeout(timeoutMs, () => {
       request.destroy(new AcquisitionFailure("TIME_BUDGET_EXCEEDED", "Acquisition time budget exhausted.", "INCONCLUSIVE"));
     });
     request.on("error", reject);
     request.end();
   });
 }
+
+export const liveTransportInternals = Object.freeze({ createPinnedLookup, requestPinned });
 
 export async function captureAllowlistedResponse(
   rawUrl: string,
@@ -122,13 +171,14 @@ export async function captureAllowlistedResponse(
   const ledger = new BudgetLedger(dependencies.budgets ?? DEFAULT_ACQUISITION_BUDGETS, dependencies.clock);
   const resolver = dependencies.resolve ?? defaultResolve;
   const redirects: string[] = [];
+  const observedAt = (dependencies.now?.() ?? new Date()).toISOString();
   const requested = normalizeTarget(rawUrl);
   let current = requested;
 
   try {
     while (true) {
       authorizeCommittedTarget(current, dependencies.allowlist);
-      const pinned = selectPinnedAddress(await resolver(current.hostname));
+      const pinned = selectPinnedAddress(await resolveWithinBudget(current.hostname, resolver, ledger));
       const response = await requestPinned(current.url, pinned, ledger);
       if (response.status < 100 || response.status > 599) {
         throw new AcquisitionFailure("RESPONSE_INVALID", "Upstream returned no valid HTTP status.", "INCONCLUSIVE");
@@ -151,7 +201,7 @@ export async function captureAllowlistedResponse(
         status: response.status,
         headers: response.headers,
         body: response.body,
-        observedAt: new Date(dependencies.clock?.() ?? Date.now()).toISOString(),
+        observedAt,
         redirects,
         bytesRead: ledger.snapshot().bytes,
       };

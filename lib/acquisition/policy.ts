@@ -163,6 +163,8 @@ export function isPublicAddress(address: string): boolean {
   const [first, second] = v6;
   // Launch transport intentionally accepts only global-unicast 2000::/3.
   if (first < 0x2000 || first > 0x3fff) return false;
+  if (first === 0x2002) return false; // 6to4 can tunnel special-use IPv4.
+  if (first === 0x2001 && second <= 0x01ff) return false; // Teredo, ORCHID, and protocol assignments.
   if (first === 0x2001 && second === 0x0db8) return false;
   return true;
 }
