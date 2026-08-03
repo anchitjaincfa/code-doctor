@@ -35,11 +35,16 @@ export function normalizeHeaders(input: HeaderInput): Readonly<Record<string, re
     }
   }
 
-  return Object.fromEntries(
-    [...normalized.entries()]
-      .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
-      .map(([name, values]) => [name, Object.freeze(values)]),
-  );
+  const output: Record<string, readonly string[]> = Object.create(null);
+  for (const [name, values] of [...normalized.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    Object.defineProperty(output, name, {
+      value: Object.freeze([...values]),
+      enumerable: true,
+      configurable: false,
+      writable: false,
+    });
+  }
+  return Object.freeze(output);
 }
 
 export interface PastedResponseInput {

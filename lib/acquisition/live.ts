@@ -1,7 +1,12 @@
-import { resolve4, resolve6 } from "node:dns/promises";
-import http, { type IncomingHttpHeaders, type RequestOptions } from "node:http";
-import https from "node:https";
 import { Buffer } from "node:buffer";
+import { resolve4, resolve6 } from "node:dns/promises";
+import http, {
+  type ClientRequest,
+  type IncomingHttpHeaders,
+  type IncomingMessage,
+  type RequestOptions,
+} from "node:http";
+import https from "node:https";
 import { BudgetLedger, DEFAULT_ACQUISITION_BUDGETS, mapTransportFailure, type AcquisitionBudgets } from "./budgets";
 import {
   authorizeCommittedTarget,
@@ -10,10 +15,12 @@ import {
   type CommittedTarget,
   type ResolvedAddress,
 } from "./policy";
-import { normalizeHeaders } from "./passive";
+import { MAX_HEADER_COUNT, normalizeHeaders } from "./passive";
 import { AcquisitionFailure, type CapturedResponse } from "./types";
 
 export const SCANNER_USER_AGENT = "CodeDoctor-PassiveCapture/0.1 (+https://code-doctor.app/methodology)";
+export const MAX_LIVE_HEADER_BYTES = 32_768;
+const MAX_TIMER_DELAY_MS = 2_147_483_647;
 
 export interface LiveCaptureDependencies {
   readonly resolve?: (hostname: string) => Promise<readonly ResolvedAddress[]>;
@@ -31,6 +38,12 @@ async function defaultResolve(hostname: string): Promise<readonly ResolvedAddres
   return addresses;
 }
 
+function clampTimerMs(value: number): number {
+  if (value === Number.POSITIVE_INFINITY) return MAX_TIMER_DELAY_MS;
+  if (!Number.isFinite(value) || value <= 1) return 1;
+  return Math.min(MAX_TIMER_DELAY_MS, Math.ceil(value));
+}
+
 async function resolveWithinBudget(
   hostname: string,
   resolver: (hostname: string) => Promise<readonly ResolvedAddress[]>,
@@ -39,26 +52,88 @@ async function resolveWithinBudget(
   ledger.checkTime();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return await Promise.race([
+    const addresses = await Promise.race([
       resolver(hostname),
       new Promise<never>((_, reject) => {
         timer = setTimeout(
           () => reject(new AcquisitionFailure("TIME_BUDGET_EXCEEDED", "DNS resolution exceeded the acquisition budget.", "INCONCLUSIVE")),
-          ledger.remainingMs(),
+          clampTimerMs(ledger.remainingMs()),
         );
       }),
     ]);
+    ledger.checkTime();
+    return addresses;
   } finally {
     if (timer) clearTimeout(timer);
   }
 }
 
 function headersFromNode(headers: IncomingHttpHeaders): Record<string, string | readonly string[]> {
-  return Object.fromEntries(
-    Object.entries(headers).flatMap(([name, value]) =>
-      value === undefined ? [] : [[name, Array.isArray(value) ? value : String(value)]],
-    ),
-  );
+  const output: Record<string, string | readonly string[]> = Object.create(null);
+  for (const [name, value] of Object.entries(headers)) {
+    if (value !== undefined) output[name] = Array.isArray(value) ? value : String(value);
+  }
+  return output;
+}
+
+function responseInvalid(message: string, cause?: unknown): AcquisitionFailure {
+  return new AcquisitionFailure("RESPONSE_INVALID", message, "INCONCLUSIVE", cause);
+}
+
+function measureRawHeaderBytes(rawHeaders: readonly string[]): number {
+  if (rawHeaders.length % 2 !== 0 || rawHeaders.length / 2 > MAX_HEADER_COUNT) {
+    throw responseInvalid("Live response contains an invalid number of header fields.");
+  }
+  let bytes = 2;
+  for (let index = 0; index < rawHeaders.length; index += 2) {
+    bytes += Buffer.byteLength(rawHeaders[index], "utf8");
+    bytes += 2;
+    bytes += Buffer.byteLength(rawHeaders[index + 1], "utf8");
+    bytes += 2;
+    if (bytes > MAX_LIVE_HEADER_BYTES) {
+      throw responseInvalid("Live response headers exceed the header byte budget.");
+    }
+  }
+  return bytes;
+}
+
+function normalizeLiveHeaders(headers: IncomingHttpHeaders): Readonly<Record<string, readonly string[]>> {
+  try {
+    return normalizeHeaders(headersFromNode(headers));
+  } catch (error) {
+    if (error instanceof AcquisitionFailure) {
+      throw responseInvalid("Live response headers are malformed or exceed their field budget.", error);
+    }
+    throw error;
+  }
+}
+
+function headerTokens(
+  headers: Readonly<Record<string, readonly string[]>>,
+  name: string,
+): readonly string[] {
+  return (headers[name] ?? []).flatMap((value) => value.split(",").map((token) => token.trim().toLowerCase()));
+}
+
+function validateResponseFraming(headers: Readonly<Record<string, readonly string[]>>): void {
+  const contentEncodings = headerTokens(headers, "content-encoding");
+  if (
+    contentEncodings.some((token) => token.length === 0) ||
+    (contentEncodings.length > 0 && !(contentEncodings.length === 1 && contentEncodings[0] === "identity"))
+  ) {
+    throw responseInvalid("Encoded live responses are refused.");
+  }
+
+  const transferEncodings = headerTokens(headers, "transfer-encoding");
+  if (
+    transferEncodings.some((token) => token.length === 0) ||
+    (transferEncodings.length > 0 && !(transferEncodings.length === 1 && transferEncodings[0] === "chunked"))
+  ) {
+    throw responseInvalid("Unsupported transfer encodings are refused.");
+  }
+  if (transferEncodings.length > 0 && (headers["content-length"]?.length ?? 0) > 0) {
+    throw responseInvalid("Ambiguous response framing is refused.");
+  }
 }
 
 interface OneResponse {
@@ -73,18 +148,39 @@ type PinnedLookupCallback = (
   family?: number,
 ) => void;
 
-function createPinnedLookup(pinned: ResolvedAddress): NonNullable<RequestOptions["lookup"]> {
+function createPinnedLookup(
+  expectedHostname: string,
+  pinned: ResolvedAddress,
+): NonNullable<RequestOptions["lookup"]> {
   return ((
-    _hostname: string,
-    options: { readonly all?: boolean } | undefined,
+    hostname: string,
+    options: { readonly all?: boolean } | number | undefined,
     callback: PinnedLookupCallback,
   ) => {
-    if (options?.all) {
+    const all = typeof options === "object" && options?.all === true;
+    if (hostname !== expectedHostname) {
+      const failure = responseInvalid("Transport attempted to resolve an unexpected hostname.");
+      callback(failure, all ? [] : "", all ? undefined : pinned.family);
+      return;
+    }
+
+    // Node may request all=true for family auto-selection. Returning the one
+    // reviewed address in both callback forms leaves no fallback address.
+    if (all) {
       callback(null, [{ address: pinned.address, family: pinned.family }]);
       return;
     }
     callback(null, pinned.address, pinned.family);
   }) as NonNullable<RequestOptions["lookup"]>;
+}
+
+function normalizeRequestError(error: unknown): Error {
+  if (error instanceof AcquisitionFailure) return error;
+  const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
+  if (code.startsWith("HPE_")) {
+    return responseInvalid("The HTTP response framing or headers are invalid.", error);
+  }
+  return error instanceof Error ? error : new Error("Live request failed.");
 }
 
 function requestPinned(
@@ -93,76 +189,109 @@ function requestPinned(
   ledger: BudgetLedger,
 ): Promise<OneResponse> {
   ledger.beginRequest();
-  const timeoutMs = ledger.remainingMs();
+  const timeoutMs = clampTimerMs(ledger.remainingMs());
   const requestModule = url.protocol === "https:" ? https : http;
 
   return new Promise((resolve, reject) => {
+    let request: ClientRequest | undefined;
+    let responseRef: IncomingMessage | undefined;
+    let absoluteTimer: ReturnType<typeof setTimeout> | undefined;
+    let settled = false;
+
+    const clearTimers = (): void => {
+      if (absoluteTimer) clearTimeout(absoluteTimer);
+      request?.setTimeout(0);
+    };
+    const fail = (error: unknown): void => {
+      if (settled) return;
+      settled = true;
+      clearTimers();
+      const failure = normalizeRequestError(error);
+      responseRef?.destroy(failure);
+      request?.destroy(failure);
+      reject(failure);
+    };
+    const succeed = (response: OneResponse): void => {
+      if (settled) return;
+      settled = true;
+      clearTimers();
+      resolve(response);
+    };
+
     const requestOptions: RequestOptions = {
-        method: "GET",
-        headers: {
-          "user-agent": SCANNER_USER_AGENT,
-          accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1",
-          "accept-encoding": "identity",
-          connection: "close",
-        },
-        lookup: createPinnedLookup(pinned),
-        agent: false,
-      };
-    const request = requestModule.request(
+      method: "GET",
+      headers: {
+        "user-agent": SCANNER_USER_AGENT,
+        accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1",
+        "accept-encoding": "identity",
+        connection: "close",
+      },
+      lookup: createPinnedLookup(url.hostname, pinned),
+      maxHeaderSize: MAX_LIVE_HEADER_BYTES,
+      agent: false,
+    };
+
+    request = requestModule.request(
       url,
       requestOptions,
       (response) => {
-        const contentEncoding = response.headers["content-encoding"];
-        if (contentEncoding && contentEncoding !== "identity") {
-          const failure = new AcquisitionFailure("RESPONSE_INVALID", "Compressed live responses are refused.", "INCONCLUSIVE");
-          response.destroy(failure);
-          request.destroy(failure);
-          reject(failure);
+        responseRef = response;
+        let normalizedHeaders: Readonly<Record<string, readonly string[]>>;
+        try {
+          measureRawHeaderBytes(response.rawHeaders);
+          normalizedHeaders = normalizeLiveHeaders(response.headers);
+          validateResponseFraming(normalizedHeaders);
+        } catch (error) {
+          fail(error);
           return;
         }
 
         const chunks: Buffer[] = [];
         response.on("data", (chunk: Buffer | string) => {
+          if (settled) return;
           try {
             const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
             ledger.addBytes(bytes.length);
             chunks.push(bytes);
           } catch (error) {
-            const failure = error instanceof Error ? error : new Error("Response budget failed.");
-            response.destroy(failure);
-            request.destroy(failure);
-            reject(failure);
+            fail(error);
           }
         });
         response.on("end", () => {
+          if (settled) return;
           try {
+            measureRawHeaderBytes([...response.rawHeaders, ...response.rawTrailers]);
             ledger.checkTime();
-            resolve({
+            succeed({
               status: response.statusCode ?? 0,
-              headers: normalizeHeaders(headersFromNode(response.headers)),
+              headers: normalizedHeaders,
               body: Buffer.concat(chunks).toString("utf8"),
             });
           } catch (error) {
-            reject(
-              error instanceof AcquisitionFailure
-                ? new AcquisitionFailure("RESPONSE_INVALID", error.message, "INCONCLUSIVE", error)
-                : error,
-            );
+            // Named budget failures must survive finalization unchanged.
+            fail(error);
           }
         });
-        response.on("error", reject);
+        response.on("aborted", () => fail(responseInvalid("Live response ended before completion.")));
+        response.on("error", fail);
       },
     );
 
-    request.setTimeout(timeoutMs, () => {
-      request.destroy(new AcquisitionFailure("TIME_BUDGET_EXCEEDED", "Acquisition time budget exhausted.", "INCONCLUSIVE"));
-    });
-    request.on("error", reject);
+    const deadlineFailure = (): AcquisitionFailure =>
+      new AcquisitionFailure("TIME_BUDGET_EXCEEDED", "Acquisition time budget exhausted.", "INCONCLUSIVE");
+    absoluteTimer = setTimeout(() => fail(deadlineFailure()), timeoutMs);
+    request.setTimeout(timeoutMs, () => fail(deadlineFailure()));
+    request.on("error", fail);
     request.end();
   });
 }
 
-export const liveTransportInternals = Object.freeze({ createPinnedLookup, requestPinned });
+export const liveTransportInternals = Object.freeze({
+  clampTimerMs,
+  createPinnedLookup,
+  measureRawHeaderBytes,
+  requestPinned,
+});
 
 export async function captureAllowlistedResponse(
   rawUrl: string,
@@ -181,7 +310,7 @@ export async function captureAllowlistedResponse(
       const pinned = selectPinnedAddress(await resolveWithinBudget(current.hostname, resolver, ledger));
       const response = await requestPinned(current.url, pinned, ledger);
       if (response.status < 100 || response.status > 599) {
-        throw new AcquisitionFailure("RESPONSE_INVALID", "Upstream returned no valid HTTP status.", "INCONCLUSIVE");
+        throw responseInvalid("Upstream returned no valid HTTP status.");
       }
 
       const location = response.headers.location?.[0];
