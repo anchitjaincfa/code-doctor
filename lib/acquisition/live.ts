@@ -106,7 +106,6 @@ function requestPinned(
           connection: "close",
         },
         lookup: createPinnedLookup(pinned),
-        autoSelectFamily: false,
         agent: false,
       };
     const request = requestModule.request(
