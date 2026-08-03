@@ -17,12 +17,6 @@ export async function POST(request: Request): Promise<NextResponse> {
     const input = await parseJson(request, schema);
     return NextResponse.json(runPastedHttpObservation(input));
   } catch (error) {
-    if (process.env.CI) {
-      console.error(
-        "[analyze-ci-diagnostic]",
-        error instanceof Error ? `${error.name}: ${error.message}` : typeof error,
-      );
-    }
     return apiError(error);
   }
 }
