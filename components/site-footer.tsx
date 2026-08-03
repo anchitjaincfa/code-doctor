@@ -10,7 +10,9 @@ export function SiteFooter() {
         </div>
         <nav aria-label="Footer navigation" className="footer-links">
           <Link href="/methodology">Methodology</Link>
-          <Link href="/security">Security & privacy</Link>
+          <Link href="/security">Security</Link>
+          <Link href="/privacy">Privacy</Link>
+          <Link href="/terms">Terms</Link>
           <Link href="/verify">Verify a record</Link>
           <a href="mailto:anchit.jain@berkeley.edu">Contact the operator</a>
         </nav>
