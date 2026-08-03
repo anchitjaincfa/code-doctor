@@ -79,8 +79,11 @@ describe("observation API routes", () => {
         },
       },
       acquisition: {
-        requestedUrl: "https://playwright.invalid/",
-        finalUrl: "https://playwright.invalid/",
+        provenance: "pasted-response",
+        scope: {
+          requestedUrl: "https://playwright.invalid/",
+          finalUrl: "https://playwright.invalid/",
+        },
       },
       result: { bounded: true, claims: expect.any(Array) },
     });
