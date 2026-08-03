@@ -11,6 +11,13 @@ function sourceFiles(directory: string): string[] {
   });
 }
 
+function importSpecifiers(path: string): readonly string[] {
+  const source = readFileSync(path, "utf8");
+  return [...source.matchAll(/(?:from\s+|import\s*\()\s*["']([^"']+)["']/g)].map(
+    (match) => match[1],
+  );
+}
+
 describe("lab module boundary", () => {
   it("is imported only by lab routes and lab tests", () => {
     const root = process.cwd();
@@ -32,7 +39,9 @@ describe("lab module boundary", () => {
     ];
     const violations = sourceFiles(join(process.cwd(), "lib/lab"))
       .filter((path) =>
-        forbidden.some((specifier) => readFileSync(path, "utf8").includes(specifier)),
+        importSpecifiers(path).some((imported) =>
+          forbidden.some((specifier) => imported === specifier || imported.startsWith(`${specifier}/`)),
+        ),
       )
       .map((path) => relative(process.cwd(), path));
     expect(violations).toEqual([]);
