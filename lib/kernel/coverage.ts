@@ -61,7 +61,7 @@ export function computeCoverage(
       (!claim.applicabilityEvidence ||
         claim.applicabilityEvidence.evidence.provenanceKind !== claim.provenanceKind)
     ) {
-      throw new Error(`NOT_APPLICABLE needs matching evidence: ${claim.checkId}`);
+      throw new Error(`NOT_APPLICABLE needs evidence with matching provenance: ${claim.checkId}`);
     }
     byId.set(claim.checkId, claim);
   }
