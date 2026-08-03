@@ -21,7 +21,7 @@ export default function VerifyPage() {
       <section className="verdict-contract" aria-labelledby="verdict-heading">
         <div className="section-heading">
           <p className="eyebrow">Verdict contract</p>
-          <h2 id="verdict-heading">Four answers, kept separate.</h2>
+          <h2 id="verdict-heading">Four answers, kept separate.</h2>\n          <p>These are fixed verification dimensions, not security findings; their order does not imply priority.</p>
         </div>
         <div className="control-grid compact-controls">
           <article><Fingerprint aria-hidden="true" /><h3>Structure & digest</h3><p>Did the record retain its canonical bytes and declared SHA-256 digest?</p></article>

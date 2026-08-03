@@ -5,6 +5,17 @@ import VerifierClient from "@/app/verify/verifier-client";
 import TourPage from "@/app/tour/page";
 import PricingPage from "@/app/pricing/page";
 
+const verificationResponse = {
+  ok: true,
+  verification: {
+    integrity: { status: "PASS", reason: "Digest matched." },
+    signatureAndKey: { status: "INCONCLUSIVE", reason: "Key history unavailable." },
+    freshness: { status: "FAIL", reason: "Record expired." },
+    subjectAuthorization: { status: "PASS", reason: "Proof was recorded." },
+    caveat: "A valid signature proves artifact origin and integrity, not application security. Revocation is not supported.",
+  },
+};
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -26,34 +37,50 @@ describe("public check truthfulness", () => {
     expect(screen.queryByRole("heading", { name: "What the supplied response showed" })).not.toBeInTheDocument();
   });
 
-  it("cannot manufacture a range result without acquisition", () => {
+  it("keeps both mode controls keyboard-reachable and cannot manufacture a range result", () => {
     render(<CheckPage />);
-    fireEvent.click(screen.getByRole("tab", { name: "Authorized range" }));
+    const pasteMode = screen.getByRole("button", { name: "Paste a response" });
+    const rangeMode = screen.getByRole("button", { name: "Authorized range" });
+    expect(pasteMode).not.toHaveAttribute("tabindex", "-1");
+    expect(rangeMode).not.toHaveAttribute("tabindex", "-1");
 
+    fireEvent.click(rangeMode);
     expect(screen.getByText("https://code-doctor-range.vercel.app")).toBeInTheDocument();
     expect(screen.getByText(/No network request was made/i)).toBeInTheDocument();
     expect(screen.getByText(/cannot create a range observation or result/i)).toBeInTheDocument();
     expect(screen.getByText("TARGET_NOT_AUTHORIZED")).toBeInTheDocument();
+    expect(screen.queryByText("No illustrative records")).not.toBeInTheDocument();
     expect(screen.queryByText("Exposed — confirmed")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: /We looked at one thing:/i })).not.toBeInTheDocument();
   });
 });
 
 describe("independent verifier", () => {
-  it("renders the API's four verdicts separately without an overall safety claim", async () => {
+  it("renders exactly four API verdicts without an aggregate safety verdict", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({
-        ok: true,
-        verification: {
-          integrity: { status: "PASS", reason: "Digest matched." },
-          signatureAndKey: { status: "INCONCLUSIVE", reason: "Key history unavailable." },
-          freshness: { status: "FAIL", reason: "Record expired." },
-          subjectAuthorization: { status: "PASS", reason: "Proof was recorded." },
-          caveat: "A valid signature proves artifact origin and integrity, not application security. Revocation is not supported.",
-        },
-      }),
+      json: async () => verificationResponse,
     });
+    vi.stubGlobal("fetch", fetchMock);
+    const { container } = render(<VerifierClient />);
+
+    fireEvent.change(screen.getByLabelText("Signed Code Doctor record"), {
+      target: { value: '{"manifest":{},"integrity":{},"signature":{}}' },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Verify record" }));
+
+    expect(await screen.findByRole("heading", { name: "Verification result" })).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith("/api/verify", expect.objectContaining({ method: "POST" }));
+    expect(container.querySelectorAll(".verification-verdict")).toHaveLength(4);
+    expect(screen.getAllByText("PASS")).toHaveLength(2);
+    expect(screen.getByText("FAIL")).toBeInTheDocument();
+    expect(screen.getByText("INCONCLUSIVE")).toBeInTheDocument();
+    expect(screen.getByText(/Revocation is not supported/i)).toBeInTheDocument();
+    expect(screen.queryByText(/^Application is safe[.!]?$/i)).not.toBeInTheDocument();
+  });
+
+  it("keeps focusable submit semantics and announces the in-flight state", () => {
+    const fetchMock = vi.fn(() => new Promise(() => undefined));
     vi.stubGlobal("fetch", fetchMock);
     render(<VerifierClient />);
 
@@ -62,16 +89,11 @@ describe("independent verifier", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Verify record" }));
 
-    expect(await screen.findByRole("heading", { name: "Verification result" })).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/verify",
-      expect.objectContaining({ method: "POST" }),
-    );
-    expect(screen.getAllByText("PASS")).toHaveLength(2);
-    expect(screen.getByText("FAIL")).toBeInTheDocument();
-    expect(screen.getByText("INCONCLUSIVE")).toBeInTheDocument();
-    expect(screen.getByText(/Revocation is not supported/i)).toBeInTheDocument();
-    expect(screen.queryByText(/^Application is safe[.!]?$/i)).not.toBeInTheDocument();
+    const button = screen.getByRole("button", { name: "Verifying…" });
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).not.toBeDisabled();
+    expect(button.closest("form")).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByText("Verifying the record…")).toBeInTheDocument();
   });
 
   it("refuses malformed JSON before calling the API", async () => {
@@ -79,13 +101,26 @@ describe("independent verifier", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<VerifierClient />);
 
-    fireEvent.change(screen.getByLabelText("Signed Code Doctor record"), {
-      target: { value: "not json" },
-    });
+    fireEvent.change(screen.getByLabelText("Signed Code Doctor record"), { target: { value: "not json" } });
     fireEvent.click(screen.getByRole("button", { name: "Verify record" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/must be valid JSON/i);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("surfaces a refused API response without retaining a result", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: false,
+      json: async () => ({ ok: false, error: { message: "Request did not match the API contract." } }),
+    }));
+    const { container } = render(<VerifierClient />);
+    fireEvent.change(screen.getByLabelText("Signed Code Doctor record"), {
+      target: { value: '{"manifest":{},"integrity":{},"signature":{}}' },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Verify record" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/did not match the API contract/i);
+    expect(container.querySelectorAll(".verification-verdict")).toHaveLength(0);
   });
 });
 

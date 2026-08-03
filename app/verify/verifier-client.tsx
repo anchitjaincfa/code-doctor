@@ -43,6 +43,8 @@ export default function VerifierClient() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isVerifying) return;
+
     setVerification(null);
     setError("");
 
@@ -68,19 +70,26 @@ export default function VerifierClient() {
       });
       const payload = await response.json() as VerifyApiResponse;
       if (!response.ok || payload.ok !== true || !payload.verification) {
-        throw new Error(payload.error?.message ?? "The verification service refused this record.");
+        setError(payload.error?.message ?? "The verification service refused this record.");
+        return;
       }
       setVerification(payload.verification);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "The record could not be verified.");
+    } catch {
+      setError("The verification service could not be reached. No verdict was produced.");
     } finally {
       setIsVerifying(false);
     }
   }
 
+  const liveMessage = isVerifying
+    ? "Verifying the record…"
+    : verification
+      ? "Verification complete. Review the four independent verdicts below."
+      : "No verification has run. Paste a signed record to receive four separate verdicts.";
+
   return (
     <>
-      <form className="verify-form" onSubmit={submit} noValidate>
+      <form className="verify-form" onSubmit={submit} noValidate aria-busy={isVerifying}>
         <label htmlFor="manifest">Signed Code Doctor record</label>
         <p className="field-help">
           Paste the complete signed artifact JSON. It is sent to this service&apos;s deterministic verification
@@ -94,34 +103,39 @@ export default function VerifierClient() {
           placeholder={'{ "manifest": { … }, "integrity": { … }, "signature": { … } }'}
           spellCheck={false}
         />
+        <p className="data-handling-note">Do not paste a record containing passwords, private keys, or customer data.</p>
         <div className="form-footer verifier-submit-row">
           <p>Four independent verdicts are returned. No overall safety verdict is calculated.</p>
-          <button className="button button-ink" type="submit" disabled={isVerifying}>
+          <button
+            className="button button-ink"
+            type="submit"
+            aria-disabled={isVerifying}
+            aria-controls="verification-output"
+          >
             {isVerifying ? "Verifying…" : "Verify record"}
           </button>
         </div>
+        <p className="verifier-status" aria-live="polite" aria-atomic="true">{liveMessage}</p>
         {error ? <p className="form-status form-error" role="alert">{error}</p> : null}
       </form>
 
-      {verification ? (
-        <section className="verifier-results" aria-live="polite" aria-labelledby="verification-result-heading">
-          <div className="section-heading">
-            <p className="eyebrow">Deterministic verifier response</p>
-            <h2 id="verification-result-heading">Verification result</h2>
-          </div>
-          <div className="verification-grid">
-            <VerdictCard title="Structure & digest" verdict={verification.integrity} />
-            <VerdictCard title="Signature & key" verdict={verification.signatureAndKey} />
-            <VerdictCard title="Freshness" verdict={verification.freshness} />
-            <VerdictCard title="Subject authorization" verdict={verification.subjectAuthorization} />
-          </div>
-          <p className="certification-note">{verification.caveat}</p>
-        </section>
-      ) : (
-        <p className="verifier-empty" aria-live="polite">
-          No verification has run. Paste a signed record to receive the four separate verdicts.
-        </p>
-      )}
+      <div id="verification-output">
+        {verification ? (
+          <section className="verifier-results" aria-labelledby="verification-result-heading">
+            <div className="section-heading">
+              <p className="eyebrow">Deterministic verifier response</p>
+              <h2 id="verification-result-heading">Verification result</h2>
+            </div>
+            <div className="verification-grid">
+              <VerdictCard title="Structure & digest" verdict={verification.integrity} />
+              <VerdictCard title="Signature & key" verdict={verification.signatureAndKey} />
+              <VerdictCard title="Freshness" verdict={verification.freshness} />
+              <VerdictCard title="Subject authorization" verdict={verification.subjectAuthorization} />
+            </div>
+            <p className="certification-note">{verification.caveat}</p>
+          </section>
+        ) : null}
+      </div>
     </>
   );
 }

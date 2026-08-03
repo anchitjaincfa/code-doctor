@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { ClipboardPaste, Globe2 } from "lucide-react";
-import { PlannedCard } from "@/components/ui";
 
 type CheckMode = "paste" | "range";
 
@@ -18,33 +17,28 @@ export default function CheckPage() {
         <p className="eyebrow">Public response check · contract preview</p>
         <h1>Set the boundary before the finding.</h1>
         <p className="lede">
-          Supply one response as text, or review the boundary for the one target that has authorized live
-          inspection. This page does not produce findings until acquisition and deterministic catalog analysis
-          are connected end to end.
+          Supply one response as text, or review the boundary reserved for one consented target. This page does
+          not produce findings until acquisition and deterministic catalog analysis are connected end to end.
         </p>
       </header>
 
       <section className="check-workbench" aria-label="Choose an inspection mode">
-        <div className="mode-tabs" role="tablist" aria-label="Inspection mode">
+        <div className="mode-tabs" aria-label="Inspection mode">
           <button
-            id="check-tab-paste"
+            id="check-mode-paste"
             type="button"
-            role="tab"
-            aria-selected={mode === "paste"}
+            aria-pressed={mode === "paste"}
             aria-controls="check-panel-paste"
-            tabIndex={mode === "paste" ? 0 : -1}
             onClick={() => setMode("paste")}
           >
             <ClipboardPaste size={18} aria-hidden="true" />
             Paste a response
           </button>
           <button
-            id="check-tab-range"
+            id="check-mode-range"
             type="button"
-            role="tab"
-            aria-selected={mode === "range"}
+            aria-pressed={mode === "range"}
             aria-controls="check-panel-range"
-            tabIndex={mode === "range" ? 0 : -1}
             onClick={() => setMode("range")}
           >
             <Globe2 size={18} aria-hidden="true" />
@@ -56,8 +50,8 @@ export default function CheckPage() {
           <section
             id="check-panel-paste"
             className="mode-panel"
-            role="tabpanel"
-            aria-labelledby="check-tab-paste"
+            role="region"
+            aria-labelledby="check-mode-paste"
           >
             <label htmlFor="response-input">Response headers and optional HTML</label>
             <p className="field-help">
@@ -71,7 +65,8 @@ export default function CheckPage() {
               rows={12}
               spellCheck={false}
             />
-            <div className="contract-banner" role="status">
+            <p className="data-handling-note">Do not paste passwords, private keys, customer records, or other sensitive data.</p>
+            <div className="contract-banner">
               <strong>No analysis has run.</strong>
               <span>
                 Catalog wiring is still in progress. Pasting text here cannot create a claim, finding, coverage
@@ -83,13 +78,13 @@ export default function CheckPage() {
           <section
             id="check-panel-range"
             className="mode-panel"
-            role="tabpanel"
-            aria-labelledby="check-tab-range"
+            role="region"
+            aria-labelledby="check-mode-range"
           >
             <h2 className="form-heading">Consented range boundary</h2>
             <p className="field-help">
-              Live acquisition will remain limited to one exact committed target. Arbitrary URLs are outside
-              this product boundary.
+              The live-acquisition contract permits one exact committed target. Arbitrary URLs are outside this
+              product boundary.
             </p>
             <div className="authorization-note">
               <strong>Only permitted target</strong>
@@ -104,21 +99,23 @@ export default function CheckPage() {
               <article>
                 <span>02</span>
                 <h3>Strict request budget</h3>
-                <p>Ports 80/443 only, with bounded redirects, decoded bytes, request count, and time.</p>
+                <p>Acquisition must allow only ports 80/443 and enforce redirect, decoded-byte, request, and time limits.</p>
               </article>
               <article>
                 <span>03</span>
-                <h3>Network revalidation</h3>
-                <p>Special-use targets are rejected, approved DNS is pinned, and every redirect is checked again.</p>
+                <h3>Revalidation at every hop</h3>
+                <p>The implementation must reject special-use targets, pin approved DNS results, and revalidate every redirect.</p>
               </article>
             </div>
-            <div className="contract-banner" role="status">
+            <div className="contract-banner">
               <strong>No network request was made.</strong>
               <span>This contract preview cannot create a range observation or result.</span>
             </div>
-            <PlannedCard title="Live authorized-range result">
-              Acquisition and catalog analysis must be connected before this surface can present an observation.
-            </PlannedCard>
+            <article className="planned-card check-placeholder">
+              <span className="planned-label">Not connected</span>
+              <h3>Live authorized-range result</h3>
+              <p>Acquisition and catalog analysis must be connected before this surface can present an observation.</p>
+            </article>
           </section>
         )}
       </section>
