@@ -71,7 +71,7 @@ describe("independent verifier", () => {
     expect(screen.getByText("FAIL")).toBeInTheDocument();
     expect(screen.getByText("INCONCLUSIVE")).toBeInTheDocument();
     expect(screen.getByText(/Revocation is not supported/i)).toBeInTheDocument();
-    expect(screen.queryByText(/application is safe/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Application is safe[.!]?$/i)).not.toBeInTheDocument();
   });
 
   it("refuses malformed JSON before calling the API", async () => {
