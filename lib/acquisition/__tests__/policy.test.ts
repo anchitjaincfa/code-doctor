@@ -176,6 +176,11 @@ describe("pasted response capture", () => {
     expect(observation.provenance).toBe("pasted-response");
   });
 
+  it("handles prototype-shaped header names without crashing", () => {
+    const input = Object.fromEntries([["__proto__", "one"], ["constructor", "two"]]);
+    expect(normalizeHeaders(input)).toEqual({ "__proto__": ["one"], constructor: ["two"] });
+  });
+
   it("rejects header injection", () => {
     expect(() => normalizeHeaders({ location: "ok\r\nset-cookie: injected=true" })).toThrowError(
       expect.objectContaining({ code: "INVALID_INPUT" }),
