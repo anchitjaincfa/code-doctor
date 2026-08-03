@@ -8,8 +8,8 @@ export function createRealRun(input: {
   authorizationRecord: string;
   createdAt: string;
 }): Run {
-  if (!input.authorizationRecord.trim()) throw new Error("Real runs require an authorization record");
   if (input.subject.endsWith(".invalid")) throw new Error("Reserved .invalid subjects are illustrative only");
+  if (!input.authorizationRecord.trim()) throw new Error("Real runs require an authorization record");
   return Object.freeze({
     id: input.id,
     subject: input.subject,
@@ -19,6 +19,7 @@ export function createRealRun(input: {
       kind: "REAL",
       acquisition: input.acquisition,
       authorizationRecord: input.authorizationRecord,
+      authorizedSubject: input.subject,
     }),
     createdAt: input.createdAt,
     stateChangedAt: input.createdAt,
