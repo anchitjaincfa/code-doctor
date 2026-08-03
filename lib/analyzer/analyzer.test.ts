@@ -1,8 +1,26 @@
-import { PASSIVE_HTTP_CHECKS, type CatalogCheckId } from "../catalog";
+import { describe, expect, it } from "vitest";
+import type { CatalogCheckId } from "../catalog";
 import { analyzeHttpObservation, type HttpObservationInput } from "./index";
 
 const observedAt = "2026-08-03T03:00:00.000Z";
 const awsSecret = "AKIAABCDEFGHIJKLMNOP";
+
+const passiveCheckIds = [
+  "TLS_TRANSPORT",
+  "HTTP_UPGRADE",
+  "HSTS",
+  "CSP",
+  "CLICKJACKING",
+  "X_CONTENT_TYPE_OPTIONS",
+  "REFERRER_POLICY",
+  "PERMISSIONS_POLICY",
+  "CORS",
+  "COOKIE_ATTRIBUTES",
+  "SERVER_DISCLOSURE",
+  "INLINE_HYDRATION",
+  "SOURCE_MAP_REFERENCE",
+] as const;
+type PassiveCheckId = (typeof passiveCheckIds)[number];
 
 const base: HttpObservationInput = {
   initialUrl: "https://example.com/",
@@ -22,7 +40,7 @@ function outcome(checkId: CatalogCheckId, fixture: Partial<HttpObservationInput>
   return analyzeHttpObservation(withFixture(fixture)).observations.find((item) => item.checkId === checkId);
 }
 
-const positiveFixtures: Readonly<Record<(typeof PASSIVE_HTTP_CHECKS)[number]["id"], Partial<HttpObservationInput>>> = {
+const positiveFixtures: Readonly<Record<PassiveCheckId, Partial<HttpObservationInput>>> = {
   TLS_TRANSPORT: { initialUrl: "http://example.com/", finalUrl: "http://example.com/" },
   HTTP_UPGRADE: { initialUrl: "http://example.com/", finalUrl: "http://example.com/" },
   HSTS: {},
@@ -55,7 +73,7 @@ const negativeFixtures: typeof positiveFixtures = {
 };
 
 describe("bounded HTTP analyzer", () => {
-  it.each(PASSIVE_HTTP_CHECKS.map((entry) => entry.id))(
+  it.each(passiveCheckIds)(
     "%s has positive, negative, and inconclusive fixtures",
     (checkId) => {
       expect(outcome(checkId, positiveFixtures[checkId])?.outcome).toBe("CONDITION_OBSERVED");
