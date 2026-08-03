@@ -2,86 +2,134 @@
 
 import { useState } from "react";
 import { ClipboardPaste, Globe2 } from "lucide-react";
-import { CoveragePanel, EvidenceTimeline, ResultPanel } from "@/components/ui";
+import { PlannedCard } from "@/components/ui";
 
-const sampleResponse = `HTTP/1.1 200 OK
-Content-Type: text/html; charset=utf-8
-Server: Next.js
-Set-Cookie: session=[redacted]; Path=/; HttpOnly
+type CheckMode = "paste" | "range";
 
-<!doctype html><html><head><title>Example</title></head><body>…</body></html>`;
+const ALLOWLISTED_RANGE_URL = "https://code-doctor-range.vercel.app";
 
 export default function CheckPage() {
-  const [mode, setMode] = useState<"paste" | "range">("paste");
+  const [mode, setMode] = useState<CheckMode>("paste");
   const [response, setResponse] = useState("");
-  const [showResult, setShowResult] = useState(false);
-  function inspect() { if (!response.trim()) setResponse(sampleResponse); setShowResult(true); }
 
   return (
     <main id="main-content" className="shell page-main">
       <header className="page-intro check-intro">
-        <p className="eyebrow">Public response check</p><h1>Set the boundary before the finding.</h1>
-        <p className="lede">Supply one response as text, or use a target that has already authorized live inspection. The two paths never blur.</p>
+        <p className="eyebrow">Public response check · contract preview</p>
+        <h1>Set the boundary before the finding.</h1>
+        <p className="lede">
+          Supply one response as text, or review the boundary for the one target that has authorized live
+          inspection. This page does not produce findings until acquisition and deterministic catalog analysis
+          are connected end to end.
+        </p>
       </header>
+
       <section className="check-workbench" aria-label="Choose an inspection mode">
         <div className="mode-tabs" role="tablist" aria-label="Inspection mode">
-          <button role="tab" aria-selected={mode === "paste"} onClick={() => { setMode("paste"); setShowResult(false); }}><ClipboardPaste size={18} aria-hidden="true" />Paste a response</button>
-          <button role="tab" aria-selected={mode === "range"} onClick={() => { setMode("range"); setShowResult(false); }}><Globe2 size={18} aria-hidden="true" />Authorized range</button>
+          <button
+            id="check-tab-paste"
+            type="button"
+            role="tab"
+            aria-selected={mode === "paste"}
+            aria-controls="check-panel-paste"
+            tabIndex={mode === "paste" ? 0 : -1}
+            onClick={() => setMode("paste")}
+          >
+            <ClipboardPaste size={18} aria-hidden="true" />
+            Paste a response
+          </button>
+          <button
+            id="check-tab-range"
+            type="button"
+            role="tab"
+            aria-selected={mode === "range"}
+            aria-controls="check-panel-range"
+            tabIndex={mode === "range" ? 0 : -1}
+            onClick={() => setMode("range")}
+          >
+            <Globe2 size={18} aria-hidden="true" />
+            Authorized range
+          </button>
         </div>
+
         {mode === "paste" ? (
-          <div className="mode-panel" role="tabpanel">
+          <section
+            id="check-panel-paste"
+            className="mode-panel"
+            role="tabpanel"
+            aria-labelledby="check-tab-paste"
+          >
             <label htmlFor="response-input">Response headers and optional HTML</label>
-            <p className="field-help">Analysis happens on the text you provide. This mode makes no network request.</p>
-            <textarea id="response-input" value={response} onChange={(event) => setResponse(event.target.value)} placeholder={sampleResponse} rows={12} spellCheck={false} />
-            <div className="form-footer"><p>Do not paste passwords, private keys, or customer records.</p><button className="button button-ink" type="button" onClick={inspect}>Inspect supplied text</button></div>
-          </div>
+            <p className="field-help">
+              The editor stages only the text you provide in this browser. It makes no network request.
+            </p>
+            <textarea
+              id="response-input"
+              value={response}
+              onChange={(event) => setResponse(event.target.value)}
+              placeholder={"HTTP/1.1 200 OK\nContent-Type: text/html; charset=utf-8\n\n<!doctype html>…"}
+              rows={12}
+              spellCheck={false}
+            />
+            <div className="contract-banner" role="status">
+              <strong>No analysis has run.</strong>
+              <span>
+                Catalog wiring is still in progress. Pasting text here cannot create a claim, finding, coverage
+                count, or signed record.
+              </span>
+            </div>
+          </section>
         ) : (
-          <div className="mode-panel" role="tabpanel">
-            <label htmlFor="range-target">Authorized target</label>
-            <p className="field-help">Live requests are limited to targets that explicitly permit this inspection. Other targets are refused before a request is made.</p>
-            <select id="range-target" defaultValue="range.code-doctor.invalid"><option value="range.code-doctor.invalid">Code Doctor consented range · range.code-doctor.invalid</option></select>
-            <div className="authorization-note"><strong>Authorization boundary</strong><span>This illustrative target is reserved and will be wired to the consented range service.</span></div>
-            <div className="form-footer"><p>Ports 80/443 only · bounded redirects, bytes, and time.</p><button className="button button-ink" type="button" onClick={() => setShowResult(true)}>Preview range contract</button></div>
-          </div>
+          <section
+            id="check-panel-range"
+            className="mode-panel"
+            role="tabpanel"
+            aria-labelledby="check-tab-range"
+          >
+            <h2 className="form-heading">Consented range boundary</h2>
+            <p className="field-help">
+              Live acquisition will remain limited to one exact committed target. Arbitrary URLs are outside
+              this product boundary.
+            </p>
+            <div className="authorization-note">
+              <strong>Only permitted target</strong>
+              <span><code>{ALLOWLISTED_RANGE_URL}</code></span>
+            </div>
+            <div className="range-contract">
+              <article>
+                <span>01</span>
+                <h3>Refusal before egress</h3>
+                <p>Any other target must return <code>TARGET_NOT_AUTHORIZED</code> before a request.</p>
+              </article>
+              <article>
+                <span>02</span>
+                <h3>Strict request budget</h3>
+                <p>Ports 80/443 only, with bounded redirects, decoded bytes, request count, and time.</p>
+              </article>
+              <article>
+                <span>03</span>
+                <h3>Network revalidation</h3>
+                <p>Special-use targets are rejected, approved DNS is pinned, and every redirect is checked again.</p>
+              </article>
+            </div>
+            <div className="contract-banner" role="status">
+              <strong>No network request was made.</strong>
+              <span>This contract preview cannot create a range observation or result.</span>
+            </div>
+            <PlannedCard title="Live authorized-range result">
+              Acquisition and catalog analysis must be connected before this surface can present an observation.
+            </PlannedCard>
+          </section>
         )}
       </section>
-      {showResult ? <ResultExperience mode={mode} /> : null}
-    </main>
-  );
-}
 
-function ResultExperience({ mode }: { mode: "paste" | "range" }) {
-  return (
-    <section className="result-experience" aria-live="polite">
-      <header className="scope-headline">
-        <p className="eyebrow">Current-session result · illustrative fixture</p>
-        <h2>We looked at one thing: {mode === "paste" ? "the response text you supplied" : "the selected authorized response"}.</h2>
-        <p>Most ways an application leaks customer data are invisible from outside, and this observation did not look at them.</p>
-      </header>
-      <section className="result-group unknowns-first" aria-labelledby="unknown-title">
-        <div className="group-heading"><span>01</span><div><p className="eyebrow">Lead with limits</p><h2 id="unknown-title">High-consequence unknowns</h2></div></div>
-        <div className="result-grid">
-          <ResultPanel state="unknown" title="Database access rules were not observable" consequence="A public response cannot show whether customer rows are isolated by policy." evidence="not_available: requires credentialed configuration" limit="No database or control-plane connection was authorized." />
-          <ResultPanel state="unknown" title="Repository history was not examined" consequence="Removed credentials or sensitive files may remain in commit history." evidence="not_available: requires repository authorization" limit="The check received a response, not source control access." />
-          <ResultPanel state="inconclusive" title="Authenticated behavior remains undecided" consequence="Private routes may behave differently after sign-in." evidence="not_attempted: passive response only" limit="No account, session, form, or private path was used." />
-        </div>
+      <section className="limitation-box check-limits">
+        <p className="eyebrow">What is intentionally absent</p>
+        <p>
+          No score, no populated finding, and no implication that a response was examined when it was not.
+          Illustrative output remains isolated under <code>/tour</code>.
+        </p>
       </section>
-      <section className="result-group observations-after" aria-labelledby="observed-title">
-        <div className="group-heading"><span>02</span><div><p className="eyebrow">Then observations</p><h2 id="observed-title">What the supplied response showed</h2></div></div>
-        <div className="result-grid">
-          <ResultPanel state="exposed" title="A framework identifier was disclosed" consequence="Specific framework details can narrow an attacker's search." evidence="server: Next.js" limit="Observed only in the supplied response header." />
-          <ResultPanel state="observed" title="The session cookie used HttpOnly" consequence="HttpOnly limits one browser script access path; other cookie controls still matter." evidence="set-cookie: session=[redacted]; HttpOnly" limit="Secure and SameSite were not present in this supplied line." />
-          <ResultPanel state="expected-public" title="HTML document metadata was public" consequence="Page titles and framework markup are normally public, but embedded data needs separate review." evidence="<title>Example</title>" limit="Only the supplied excerpt was examined." />
-        </div>
-      </section>
-      <CoveragePanel checked={12} unknown={8} />
-      <EvidenceTimeline items={[
-        { label: "Input bounded", detail: mode === "paste" ? "User-supplied text; no network acquisition." : "Authorized-range contract preview; no arbitrary target." },
-        { label: "Catalog pinned", detail: "Public-response catalog v0.1.0 · illustrative fixture." },
-        { label: "Evidence redacted", detail: "Cookie values and secret-shaped material are not reproduced." },
-        { label: "Freshness explicit", detail: "Current-session fixture; no signed or durable record was created." },
-      ]} />
-      <p className="certification-note">This bounded observation is not a security certification, penetration test, or statement about the application as a whole.</p>
-    </section>
+    </main>
   );
 }
