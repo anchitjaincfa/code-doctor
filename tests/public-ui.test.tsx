@@ -3,7 +3,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import CheckPage from "@/app/check/page";
 import VerifierClient from "@/app/verify/verifier-client";
 import TourPage from "@/app/tour/page";
-import PricingPage from "@/app/pricing/page";\nimport { SiteHeader } from "@/components/site-header";\nimport { SiteFooter } from "@/components/site-footer";\nimport SecurityPage from "@/app/security/page";
+import PricingPage from "@/app/pricing/page";
+import { SiteHeader } from "@/components/site-header";
+import { SiteFooter } from "@/components/site-footer";
+import SecurityPage from "@/app/security/page";
 
 const verificationResponse = {
   ok: true,
