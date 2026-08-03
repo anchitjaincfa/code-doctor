@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "keys": [],
+  "revocationSupported": false,
+  "note": "Deployment keys are exposed by /api/verification-key. No private key is committed."
+}
