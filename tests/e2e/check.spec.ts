@@ -6,9 +6,29 @@ test("pasted response reaches the real analyzer and renders bounded evidence", a
   await page.getByLabel(/Raw HTTP status/i).fill(
     "HTTP/1.1 200 OK\nContent-Type: text/html\nX-Content-Type-Options: nosniff\n\n<html><title>Playwright</title></html>",
   );
+  const responsePromise = page.waitForResponse(
+    (response) => response.url().endsWith("/api/analyze") && response.request().method() === "POST",
+  );
   await page.getByRole("button", { name: "Analyze supplied response" }).click();
 
-  await expect(page.getByText("Current-session observation · real evidence")).toBeVisible();
+  const apiResponse = await responsePromise;
+  const apiBody = await apiResponse.json() as {
+    readonly ok?: unknown;
+    readonly run?: { readonly state?: unknown };
+    readonly result?: { readonly complete?: unknown; readonly claims?: unknown[] };
+    readonly error?: { readonly code?: unknown; readonly disposition?: unknown };
+  };
+  const diagnostic = JSON.stringify({
+    status: apiResponse.status(),
+    ok: apiBody.ok,
+    runState: apiBody.run?.state,
+    complete: apiBody.result?.complete,
+    claimCount: apiBody.result?.claims?.length,
+    errorCode: apiBody.error?.code,
+    disposition: apiBody.error?.disposition,
+  });
+  expect(apiResponse.status(), diagnostic).toBe(200);
+  await expect(page.getByText("Current-session observation · real evidence"), diagnostic).toBeVisible();
   await expect(page.getByRole("heading", { name: "High-consequence unknowns and inconclusive checks" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "What the response checks returned" })).toBeVisible();
   await expect(page.getByText("v1.0", { exact: true }).first()).toBeVisible();
