@@ -59,6 +59,9 @@ export function normalizeTarget(raw: string): NormalizedTarget {
   if (url.username || url.password) {
     refuse("USERINFO_NOT_ALLOWED", "Credentials in target URLs are not allowed.");
   }
+  if (/%(?![0-9a-f]{2})/i.test(`${url.pathname}${url.search}`)) {
+    refuse("INVALID_INPUT", "Target contains malformed percent encoding.");
+  }
 
   const ascii = domainToASCII(url.hostname.replace(/\.$/, "")).toLowerCase();
   if (!ascii || ascii.length > 253 || ascii.split(".").some((label) => !label || label.length > 63)) {
