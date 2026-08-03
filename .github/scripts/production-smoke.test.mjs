@@ -78,7 +78,7 @@ describe("production deployment contract", () => {
   });
 
   it("keeps the workflow manual-only and pins the required deployment commands and secrets", async () => {
-    const workflow = await readFile(new URL("../workflows/deploy-production.yml", import.meta.url), "utf8");
+    const workflow = await readFile(".github/workflows/deploy-production.yml", "utf8");
     expect(workflow).toContain("workflow_dispatch:");
     expect(workflow).not.toMatch(/^\s{2}(push|pull_request|schedule):/m);
     expect(workflow).toContain("permissions:\n  contents: read");
@@ -98,10 +98,7 @@ describe("production deployment contract", () => {
   });
 
   it("exposes a non-sensitive deployment commit marker from Vercel runtime environment", async () => {
-    const healthRoute = await readFile(
-      new URL("../../app/api/health/route.ts", import.meta.url),
-      "utf8",
-    );
+    const healthRoute = await readFile("app/api/health/route.ts", "utf8");
     expect(healthRoute).toContain("CODE_DOCTOR_DEPLOYMENT_SHA");
     expect(healthRoute).toContain("VERCEL_GIT_COMMIT_SHA");
     expect(healthRoute).toContain("commitSha");
