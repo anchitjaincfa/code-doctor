@@ -39,9 +39,12 @@ test("320px navigation exposes every primary destination and CTA", async ({ page
   await page.setViewportSize({ width: 320, height: 812 });
   await page.goto("/");
   const primaryNavigation = page.getByRole("navigation", { name: "Primary navigation" });
-  for (const name of ["Check", "Methodology", "Pricing", "Security", "Verify", "Begin a check"]) {
+  for (const name of ["Check", "Methodology", "Pricing", "Security", "Verify"]) {
     await expect(primaryNavigation.getByRole("link", { name, exact: true })).toBeVisible();
   }
+  await expect(
+    page.getByRole("banner").getByRole("link", { name: "Begin a check", exact: true }),
+  ).toBeVisible();
   const width = await page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth }));
   expect(width.document).toBeLessThanOrEqual(width.viewport);
 });
