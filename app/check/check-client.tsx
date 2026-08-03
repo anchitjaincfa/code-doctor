@@ -158,19 +158,21 @@ function isObservationResponse(value: unknown): value is ObservationResponse {
     || typeof value.catalog.size !== "number"
   ) return false;
 
-  if (!isRecord(value.result) || !isRecord(value.result.coverage) || !isRecord(value.result.trust)) {
-    return false;
-  }
+  if (!isRecord(value.result)) return false;
+  const result = value.result;
+  if (!isRecord(result.coverage) || !isRecord(result.trust)) return false;
+  const coverage = result.coverage;
+  const trust = result.trust;
   const coverageKeys = ["catalogSize", "excludedWithEvidence", "denominator", "observed", "unknown"];
-  return typeof value.result.headline === "string"
-    && typeof value.result.complete === "boolean"
-    && value.result.bounded === true
-    && typeof value.result.inputBytes === "number"
-    && Array.isArray(value.result.claims)
-    && value.result.claims.every(isRenderableClaim)
-    && coverageKeys.every((key) => typeof value.result.coverage[key] === "number")
-    && typeof value.result.trust.noCertification === "string"
-    && typeof value.result.trust.unknownLead === "string";
+  return typeof result.headline === "string"
+    && typeof result.complete === "boolean"
+    && result.bounded === true
+    && typeof result.inputBytes === "number"
+    && Array.isArray(result.claims)
+    && result.claims.every(isRenderableClaim)
+    && coverageKeys.every((key) => typeof coverage[key] === "number")
+    && typeof trust.noCertification === "string"
+    && typeof trust.unknownLead === "string";
 }
 
 function apiErrorMessage(payload: unknown): string {
@@ -348,7 +350,6 @@ export default function CheckClient() {
 
     const requestId = requestSequence.current + 1;
     requestSequence.current = requestId;
-    activeController.current?.abort();
     const controller = new AbortController();
     activeController.current = controller;
 
@@ -396,7 +397,6 @@ export default function CheckClient() {
       parsed = parseRawHttpResponse(rawResponse, sourceUrl);
     } catch (caught) {
       requestSequence.current += 1;
-      activeController.current?.abort();
       activeController.current = null;
       setResult(null);
       setIsLoading(false);
