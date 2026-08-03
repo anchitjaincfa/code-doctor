@@ -46,6 +46,7 @@ describe("raw HTTP response parser", () => {
     ["HTTP/1.1 099 Nope", "First line must be an HTTP status line"],
     ["HTTP/1.1 200 OK\n folded", "Folded response header lines are not accepted"],
     ["HTTP/1.1 200 OK\nmissing-colon", "must contain a name followed by a colon"],
+    ["HTTP/1.1 200 OK\nX-Bad: value\\u0007noise", "invalid header value"],
   ])("refuses malformed input: %s", (raw, message) => {
     expect(() => parseRawHttpResponse(raw)).toThrowError(
       expect.objectContaining({ message: expect.stringContaining(message) }),
