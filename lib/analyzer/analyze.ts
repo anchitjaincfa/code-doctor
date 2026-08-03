@@ -90,10 +90,12 @@ export function analyzeHttpObservation(input: HttpObservationInput): AnalyzerRes
     sizes.htmlBytes > ANALYZER_LIMITS.maxHtmlBytes ||
     invalidUrlSize;
 
-  if (!input.observationComplete || outOfBounds) {
+  if (!input.observationComplete || input.truncated || outOfBounds) {
     const reason = outOfBounds
       ? "Input exceeded the bounded analyzer limits; no condition was decided."
-      : "The response observation was incomplete; no absence claim is available.";
+      : input.truncated
+        ? "The supplied response was truncated; no absence claim is available."
+        : "The response observation was incomplete; no absence claim is available.";
     return Object.freeze({
       observations: Object.freeze([
         ...PASSIVE_HTTP_CHECKS.map((entry) => inconclusive(entry.id, reason)),
