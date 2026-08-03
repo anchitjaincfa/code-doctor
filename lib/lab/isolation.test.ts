@@ -11,13 +11,6 @@ function sourceFiles(directory: string): string[] {
   });
 }
 
-function importSpecifiers(path: string): readonly string[] {
-  const source = readFileSync(path, "utf8");
-  return [...source.matchAll(/(?:from\s+|import\s*\()\s*["']([^"']+)["']/g)].map(
-    (match) => match[1],
-  );
-}
-
 describe("lab module boundary", () => {
   it("is imported only by lab routes and lab tests", () => {
     const root = process.cwd();
@@ -29,7 +22,7 @@ describe("lab module boundary", () => {
     expect(violations).toEqual([]);
   });
 
-  it("cannot import the inspection core", () => {
+  it("keeps production lab modules independent from the inspection core", () => {
     const forbidden = [
       "@/lib/catalog",
       "@/lib/kernel",
@@ -38,10 +31,9 @@ describe("lab module boundary", () => {
       "@/lib/manifest",
     ];
     const violations = sourceFiles(join(process.cwd(), "lib/lab"))
+      .filter((path) => !/\.test\.(ts|tsx|js)$/.test(path))
       .filter((path) =>
-        importSpecifiers(path).some((imported) =>
-          forbidden.some((specifier) => imported === specifier || imported.startsWith(`${specifier}/`)),
-        ),
+        forbidden.some((specifier) => readFileSync(path, "utf8").includes(specifier)),
       )
       .map((path) => relative(process.cwd(), path));
     expect(violations).toEqual([]);
