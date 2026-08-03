@@ -52,7 +52,7 @@ Every deployment carries githubCommitSha metadata. The product also receives the
 
 Each deploy step captures the canonical deployment URL from Vercel CLI stdout as a job output. The final job writes the range URL, product URL, and commit SHA to the GitHub Actions step summary. Tokens never enter an output.
 
-A --prod deployment automatically moves the project's production domains to the new deployment. The smoke verifier queries the authenticated deployment record, requires production target metadata, discovers all aliases assigned to that exact deployment, and confirms every alias responds. The range gate also requires code-doctor-range.vercel.app among those aliases.
+A --prod deployment automatically moves the project's production domains to the new deployment. The smoke verifier queries the authenticated deployment record and requires the exact project, production target, commit metadata, and assigned aliases. Because canonical deployment hostnames may be protected, HTTP smoke tests never use that raw hostname. They deterministically select an assigned public production alias, prefer the stable Vercel project alias for product checks, and fail closed when no usable alias exists. The range gate also requires code-doctor-range.vercel.app among those aliases.
 
 If a smoke check fails after Vercel has moved an alias, stop and inspect the failed run. Restore the affected project's previous known-good production deployment from the Vercel dashboard's Rollback action, or with Vercel CLI 54.2.0:
 

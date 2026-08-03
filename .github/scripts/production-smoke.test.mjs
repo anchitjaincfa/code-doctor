@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   normalizeDeploymentUrl,
   objectContainsKey,
+  selectPublicSmokeOrigins,
+  validateDeploymentMetadata,
   validateExactSha,
   validateProjectConfiguration,
   validateVerificationPayload,
@@ -48,6 +50,77 @@ describe("production deployment contract", () => {
         "range",
         "range-project",
         "org",
+      ),
+    ).toThrow();
+  });
+
+  it("keeps immutable deployment metadata bound to project, production, SHA, and aliases", () => {
+    const deployment = {
+      projectId: "product-project",
+      target: "production",
+      meta: { githubCommitSha: SHA },
+      alias: ["code-doctor.vercel.app"],
+    };
+    expect(validateDeploymentMetadata(deployment, SHA, "product-project")).toBe(deployment);
+    expect(() => validateDeploymentMetadata(deployment, SHA, "other-project")).toThrow();
+    expect(() => validateDeploymentMetadata({ ...deployment, target: "preview" }, SHA, "product-project")).toThrow();
+    expect(() =>
+      validateDeploymentMetadata(
+        { ...deployment, meta: { githubCommitSha: "b".repeat(40) } },
+        SHA,
+        "product-project",
+      ),
+    ).toThrow();
+    expect(() =>
+      validateDeploymentMetadata({ ...deployment, alias: [] }, SHA, "product-project"),
+    ).toThrow();
+  });
+
+  it("never selects the protected raw deployment hostname for HTTP smoke", () => {
+    const raw = "https://code-doctor-abc-team.vercel.app";
+    const deployment = {
+      alias: [
+        "z-product.example.com",
+        "code-doctor-abc-team.vercel.app",
+        "code-doctor.vercel.app",
+        "a-product.example.com",
+      ],
+    };
+    expect(selectPublicSmokeOrigins("product", deployment, raw)).toEqual([
+      "https://code-doctor.vercel.app",
+    ]);
+    expect(selectPublicSmokeOrigins("product", { ...deployment, alias: [...deployment.alias].reverse() }, raw)).toEqual([
+      "https://code-doctor.vercel.app",
+    ]);
+    expect(() =>
+      selectPublicSmokeOrigins(
+        "product",
+        { alias: ["code-doctor-abc-team.vercel.app"] },
+        raw,
+      ),
+    ).toThrow();
+  });
+
+  it("requires and selects only the committed public range alias", () => {
+    const raw = "https://code-doctor-range-abc-team.vercel.app";
+    expect(
+      selectPublicSmokeOrigins(
+        "range",
+        {
+          alias: [
+            "range.example.com",
+            "code-doctor-range-abc-team.vercel.app",
+            "code-doctor-range.vercel.app",
+          ],
+        },
+        raw,
+      ),
+    ).toEqual(["https://code-doctor-range.vercel.app"]);
+    expect(() =>
+      selectPublicSmokeOrigins(
+        "range",
+        { alias: ["range.example.com", "code-doctor-range-abc-team.vercel.app"] },
+        raw,
       ),
     ).toThrow();
   });
