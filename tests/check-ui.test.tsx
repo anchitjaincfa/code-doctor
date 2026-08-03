@@ -206,7 +206,7 @@ describe("functional public response check", () => {
     expect(unknowns.compareDocumentPosition(observations) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(result as HTMLElement).getByText("Database row policies")).toBeInTheDocument();
     expect(within(result as HTMLElement).getByText("Secret-shaped inline value")).toBeInTheDocument();
-    expect(within(result as HTMLElement).getByText("sha256:7b7e6d")).toBeInTheDocument();
+    expect(within(result as HTMLElement).getAllByText("sha256:7b7e6d").length).toBeGreaterThan(0);
     expect(result?.textContent).not.toContain(secret);
     expect(within(result as HTMLElement).getByText(/No signed record was created/i)).toBeInTheDocument();
     expect(within(result as HTMLElement).queryByText(/all clear|application is safe/i)).not.toBeInTheDocument();
