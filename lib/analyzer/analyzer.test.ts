@@ -90,8 +90,11 @@ describe("bounded HTTP analyzer", () => {
     expect(observations).toHaveLength(22);
   });
 
-  it("bounds oversized input without producing negative observations", () => {
-    const result = analyzeHttpObservation(withFixture({ html: "x".repeat(512 * 1024 + 1) }));
+  it.each([
+    { html: "x".repeat(512 * 1024 + 1) },
+    { truncated: true },
+  ])("bounds incomplete input without producing negative observations", (fixture) => {
+    const result = analyzeHttpObservation(withFixture(fixture));
     expect(result.observations.filter((item) => item.outcome === "CONDITION_NOT_OBSERVED")).toHaveLength(0);
     expect(result.observations.find((item) => item.checkId === "INLINE_HYDRATION")?.outcome).toBe("INCONCLUSIVE");
   });
