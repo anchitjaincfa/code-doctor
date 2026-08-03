@@ -1,7 +1,6 @@
 import { Buffer } from "node:buffer";
 import { resolve4, resolve6 } from "node:dns/promises";
 import http, {
-  type ClientRequest,
   type IncomingHttpHeaders,
   type IncomingMessage,
   type RequestOptions,
