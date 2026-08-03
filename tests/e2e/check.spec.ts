@@ -18,8 +18,9 @@ test("pasted response reaches the real analyzer and renders bounded evidence", a
 test("320px navigation exposes every primary destination and CTA", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 812 });
   await page.goto("/");
+  const primaryNavigation = page.getByRole("navigation", { name: "Primary navigation" });
   for (const name of ["Check", "Methodology", "Pricing", "Security", "Verify", "Begin a check"]) {
-    await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
+    await expect(primaryNavigation.getByRole("link", { name, exact: true })).toBeVisible();
   }
   const width = await page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth }));
   expect(width.document).toBeLessThanOrEqual(width.viewport);
