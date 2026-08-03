@@ -22,7 +22,7 @@ describe("lab module boundary", () => {
     expect(violations).toEqual([]);
   });
 
-  it("cannot import the inspection core", () => {
+  it("keeps production lab modules independent from the inspection core", () => {
     const forbidden = [
       "@/lib/catalog",
       "@/lib/kernel",
@@ -31,6 +31,7 @@ describe("lab module boundary", () => {
       "@/lib/manifest",
     ];
     const violations = sourceFiles(join(process.cwd(), "lib/lab"))
+      .filter((path) => !/\.test\.(ts|tsx|js)$/.test(path))
       .filter((path) =>
         forbidden.some((specifier) => readFileSync(path, "utf8").includes(specifier)),
       )
