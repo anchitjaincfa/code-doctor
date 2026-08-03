@@ -1,0 +1,109 @@
+.shell {
+  min-height: 100vh;
+  background: #101716;
+  color: #edf2ec;
+  padding: 0 clamp(1rem, 4vw, 4rem) 4rem;
+}
+.header {
+  min-height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-bottom: 1px solid #2d3935;
+}
+.back,
+.kicker {
+  color: #c9d5cf;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  text-decoration: none;
+  font-size: 0.86rem;
+}
+.kicker { color: #e2c579; text-align: right; }
+.hero {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr;
+  gap: 2rem;
+  align-items: end;
+  padding: clamp(3rem, 8vw, 7rem) 0 3rem;
+}
+.hero h1 {
+  font: 500 clamp(3rem, 7vw, 6.5rem) / 0.95 Georgia, serif;
+  letter-spacing: -0.055em;
+  max-width: 11ch;
+  margin: 0.5rem 0 0;
+  color: #f2eee5;
+}
+.hero > p { max-width: 38rem; color: #b8c4be; font-size: 1.08rem; }
+.eyebrow {
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: #e2c579;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.grid { display: grid; grid-template-columns: 1fr 1.2fr; gap: 1rem; }
+.card,
+.decision {
+  border: 1px solid #33403c;
+  border-radius: 18px;
+  padding: clamp(1.25rem, 3vw, 2.25rem);
+}
+.card { background: #17201e; }
+.cardTitle { display: flex; align-items: center; gap: 0.55rem; font-weight: 700; margin-bottom: 1.5rem; }
+.control { display: grid; gap: 0.65rem; margin: 1.2rem 0; color: #c4cec9; }
+.control select {
+  background: #0f1715;
+  color: #edf2ec;
+  border: 1px solid #52605b;
+  border-radius: 10px;
+  padding: 0.9rem;
+}
+.control input { accent-color: #e2c579; }
+.description { color: #aebbb5; }
+.floorList { display: flex; flex-wrap: wrap; gap: 0.45rem; margin: 1rem 0; }
+.floorList span { border: 1px solid #42504b; border-radius: 999px; padding: 0.35rem 0.55rem; font-size: 0.72rem; color: #aebbb5; }
+.floorList strong { color: #f2eee5; }
+.volume { display: grid; grid-template-columns: 1fr auto; gap: 0.55rem; border-top: 1px solid #33403c; padding-top: 1rem; color: #9cabA4; }
+.volume strong { color: #dce5df; }
+.decision {
+  background: #ddd2b5;
+  color: #17201e;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.decision h2 { font: 500 clamp(2.4rem, 5vw, 4.8rem) / 1 Georgia, serif; margin: 0.4rem 0 1rem; }
+.decision p { max-width: 38rem; }
+.decision .eyebrow { color: #6f5722; }
+.decisionMeta { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 1.5rem; }
+.decisionMeta span { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 700; font-size: 0.84rem; }
+.candidates { margin-top: 1rem; border: 1px solid #33403c; border-radius: 18px; padding: clamp(1.25rem, 3vw, 2.25rem); }
+.sectionHead { display: flex; justify-content: space-between; gap: 1rem; align-items: end; }
+.sectionHead h2 { margin: 0.35rem 0 0; font: 500 clamp(1.8rem, 4vw, 3rem) / 1.05 Georgia, serif; }
+.sectionHead > span { color: #9caba4; font-size: 0.8rem; max-width: 26rem; }
+.tableWrap { overflow-x: auto; margin-top: 2rem; }
+.table { width: 100%; border-collapse: collapse; min-width: 720px; text-align: left; }
+.table th,
+.table td { padding: 1rem 0.8rem; border-top: 1px solid #33403c; vertical-align: top; }
+.table thead th { color: #9caba4; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.08em; }
+.table tbody th { color: #f2eee5; }
+.lane { display: block; color: #9caba4; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; }
+.clears { color: #e2c579; }
+.below { color: #e2aa92; }
+.planned { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-top: 1rem; }
+.planned article { border: 1px dashed #56635e; border-radius: 16px; padding: 1.4rem; }
+.planned span { color: #e2c579; text-transform: uppercase; letter-spacing: 0.12em; font-size: 0.68rem; }
+.planned h3 { margin: 0.7rem 0; }
+.planned p { color: #aebbb5; font-size: 0.9rem; }
+.footer { color: #9caba4; border-top: 1px solid #33403c; margin-top: 3rem; padding-top: 1.5rem; }
+@media (max-width: 800px) {
+  .hero,
+  .grid { grid-template-columns: 1fr; }
+  .sectionHead { align-items: start; flex-direction: column; }
+  .planned { grid-template-columns: 1fr; }
+  .header { align-items: flex-start; padding: 1rem 0; }
+  .kicker { max-width: 12rem; }
+}
